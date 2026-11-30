@@ -46,6 +46,8 @@ interface Props {
   onRestart: (t: TabView) => void;
   onClose: (t: TabView) => void;
   onCloseView: (v: PhoneViewTab) => void;
+  /** Plan limits of this session's account, shown at the top of the ⋯ menu. */
+  usage?: ReactNode;
 }
 
 const fileName = (p: string) => p.split('/').pop() ?? p;
@@ -169,6 +171,7 @@ export function PhoneSessionHead(props: Props) {
 
       {sheet === 'actions' && (
         <BottomSheet onClose={close}>
+          {props.usage && <div className="sheet-usage">{props.usage}</div>}
           {isAgent(current) && !currentView && (
             <SheetItem
               icon={mode === 'chat' ? <SquareTerminal size={18} /> : <MessageSquare size={18} />}

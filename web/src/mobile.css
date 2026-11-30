@@ -871,3 +871,13 @@
     min-height: 48px;
   }
 }
+
+/* plan limits at the top of a session's ⋯ menu */
+.sheet-usage {
+  padding: 0 4px 6px;
+}
+.sheet-usage .usage-card {
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 16px;
+}

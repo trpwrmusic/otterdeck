@@ -225,6 +225,13 @@ export function ProjectPane({ project, tabs, accounts, usage, remote, isRemote, 
           onRestart={(t) => api.restartTab(t.id)}
           onClose={close}
           onCloseView={closeView}
+          usage={
+            <UsageCard
+              account={(current?.kind === 'claude' ? current.account : null) ?? tabs.find((t) => t.kind === 'claude')?.account ?? project.account}
+              accounts={accounts}
+              usage={usage}
+            />
+          }
         />
         <div className="sheet">
           <div className="pane-col">
