@@ -87,7 +87,7 @@ export function sidebarOrder(state: AppState, showOlder: boolean, sort: ActiveSo
 /** "Heidehof · App" when a project is part of a group. */
 export const fullName = (p: ProjectView) => (p.group ? `${p.group} · ${p.displayName}` : p.displayName);
 
-function statusLine(p: ProjectView | null, tabs: TabView[]): { text: string; tone: 'accent' | 'normal' | 'quiet' } | null {
+export function statusLine(p: ProjectView | null, tabs: TabView[]): { text: string; tone: 'accent' | 'normal' | 'quiet' } | null {
   const waiting = tabs.find((t) => t.status === 'waiting');
   if (waiting) return { text: waiting.question || 'Wartet auf dich', tone: 'accent' };
   const working = tabs.find((t) => t.status === 'working');

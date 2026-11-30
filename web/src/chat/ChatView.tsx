@@ -130,6 +130,7 @@ export function ChatView({ tab, onShowTerminal }: Props) {
   const imageViewer = useImageViewer(scroller);
   const stick = useRef(true);
   const input = useRef<HTMLTextAreaElement>(null);
+  const narrow = useNarrow();
   const [commands, setCommands] = useState<{ name: string; description: string; source: string }[]>([]);
   const [slashSel, setSlashSel] = useState(0);
   const [slashClosed, setSlashClosed] = useState(false);
@@ -217,7 +218,8 @@ export function ChatView({ tab, onShowTerminal }: Props) {
     input.current?.focus();
   }, [tab.id]);
 
-  // The box grows with what you type (wrapped lines too) and only scrolls past 240px.
+  // The box grows with what you type (wrapped lines too) and only scrolls past its max-height
+  // (CSS: 240px on the desktop, less on a phone so the chat stays visible above the keyboard).
   useLayoutEffect(() => {
     const el = input.current;
     if (!el) return;
@@ -227,11 +229,12 @@ export function ChatView({ tab, onShowTerminal }: Props) {
       el.classList.remove('scroll');
       return;
     }
+    const max = parseFloat(getComputedStyle(el).maxHeight) || 240;
     el.style.height = 'auto';
-    const h = Math.min(el.scrollHeight, 240);
+    const h = Math.min(el.scrollHeight, max);
     el.style.height = `${h}px`;
-    el.classList.toggle('scroll', el.scrollHeight > 240);
-  }, [draft]);
+    el.classList.toggle('scroll', el.scrollHeight > max);
+  }, [draft, narrow]);
 
   const blocks = useMemo(() => toBlocks(items), [items]);
   const lastText = useMemo(() => blocks.reduce((at, b, i) => (b.k === 'item' && b.item.k === 'text' ? i : at), -1), [blocks]);
@@ -240,7 +243,6 @@ export function ChatView({ tab, onShowTerminal }: Props) {
   const lastTool = lastBlock?.k === 'steps' ? lastBlock.tools.at(-1) : lastBlock?.k === 'edit' || lastBlock?.k === 'todo' || lastBlock?.k === 'agent' ? lastBlock.tool : null;
   const lastIsTool = !!lastTool;
   const openTool = !!lastTool && !lastTool.result;
-  const narrow = useNarrow();
   const running = tab.status === 'working';
   const alive = !['exited', 'dormant'].includes(tab.status);
 
@@ -450,7 +452,18 @@ export function ChatView({ tab, onShowTerminal }: Props) {
           </div>
         )}
         <AgentTray key={tab.id} items={items} running={running} busy={running || tab.status === 'waiting'} />
-        <div className={`composer${shellMode ? ' shell-mode' : ''}`}>
+        {/* The text gets the full width; attach, model, mode and send sit in one slim row below it. */}
+        <div
+          className={`composer${shellMode ? ' shell-mode' : ''}`}
+          onMouseDown={(e) => {
+            // A click on the empty parts of the box (around the text, the gap in the row) types.
+            const t = e.target as HTMLElement;
+            if (t === e.currentTarget || t.classList.contains('composer-text') || t.classList.contains('composer-gap')) {
+              e.preventDefault();
+              input.current?.focus();
+            }
+          }}
+        >
           {files.length > 0 && (
             <div className="attachments">
               {files.map((f) => (
@@ -473,26 +486,12 @@ export function ChatView({ tab, onShowTerminal }: Props) {
               <span>{suggestion}</span>
             </button>
           )}
-          <div className="composer-row">
-          {shellMode ? (
+          <div className="composer-text">
+          {shellMode && (
             <span className="shell-bang" title="Shell-Befehl: läuft direkt, Claude liest die Ausgabe mit">
               !
             </span>
-          ) : (
-            <button className="round-btn plain" onClick={() => picker.current?.click()} disabled={!alive} title="Dateien oder Bilder hinzufügen">
-              <Plus size={18} />
-            </button>
           )}
-          <input
-            ref={picker}
-            type="file"
-            multiple
-            hidden
-            onChange={(e) => {
-              if (e.target.files?.length) addFiles(e.target.files);
-              e.target.value = '';
-            }}
-          />
           <textarea
             ref={input}
             value={draft}
@@ -558,6 +557,23 @@ export function ChatView({ tab, onShowTerminal }: Props) {
               }
             }}
           />
+          </div>
+          <div className="composer-bar">
+          {!shellMode && (
+            <button className="round-btn plain" onClick={() => picker.current?.click()} disabled={!alive} title="Dateien oder Bilder hinzufügen" aria-label="Dateien oder Bilder hinzufügen">
+              <Plus size={18} />
+            </button>
+          )}
+          <input
+            ref={picker}
+            type="file"
+            multiple
+            hidden
+            onChange={(e) => {
+              if (e.target.files?.length) addFiles(e.target.files);
+              e.target.value = '';
+            }}
+          />
           {narrow ? (
             <ComposerSheet tab={tab} />
           ) : (
@@ -566,8 +582,9 @@ export function ChatView({ tab, onShowTerminal }: Props) {
               <ModeMenu tab={tab} />
             </>
           )}
+          <span className="composer-gap" />
           {running ? (
-            <button className="round-btn" onClick={() => api.keyToTab(tab.id, 'stop')} title="Anhalten (Esc)">
+            <button className="round-btn" onClick={() => api.keyToTab(tab.id, 'stop')} title="Anhalten (Esc)" aria-label="Anhalten">
               <Square size={14} fill="currentColor" />
             </button>
           ) : (
@@ -576,6 +593,7 @@ export function ChatView({ tab, onShowTerminal }: Props) {
               onClick={() => send()}
               disabled={(!draft.trim() && !files.some((f) => f.path)) || uploading || !alive}
               title="Senden (Enter)"
+              aria-label="Senden"
             >
               <ArrowUp size={17} strokeWidth={2.6} />
             </button>

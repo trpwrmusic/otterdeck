@@ -6,5 +6,6 @@ import './pages.css';
 import './chat/chat.css';
 import './nightshift.css';
 import './responsive.css';
+import './mobile.css';
 
 createRoot(document.getElementById('root')!).render(<App />);

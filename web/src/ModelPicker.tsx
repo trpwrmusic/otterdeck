@@ -398,9 +398,11 @@ export function ModelMenu({ tab }: { tab: TabView }) {
 
 /** Short words for the mode switch in the phone sheet. */
 const MODE_SHORT: Record<string, string> = { default: 'Fragt', acceptEdits: 'Bearbeiten', plan: 'Plan', auto: 'Auto' };
+/** The same, as it reads after the model name on the phone's button ("Opus 4.7 · Auto"). */
+const MODE_PILL: Record<string, string> = { default: 'Fragt nach', acceptEdits: 'Bearbeiten', plan: 'Plan', auto: 'Auto', bypass: 'Ohne Rückfragen' };
 
 /**
- * Phone: one small round settings button instead of two chips. It opens a compact sheet as wide as
+ * Phone: one button naming model and mode instead of two menus. It opens a compact sheet as wide as
  * the chat box: models as chips (Antigravity with its effort below), the mode as one 4-way switch.
  * A model change applies with "Wechseln" (Antigravity restarts for it); the mode switches at once.
  */
@@ -450,11 +452,18 @@ export function ComposerSheet({ tab }: { tab: TabView }) {
     }
   };
   const mode = modeOf(tab);
+  const ModeIcon = mode?.icon ?? Settings;
 
   return (
     <>
-      <button className={`round-btn plain sheet-btn${open ? ' on' : ''}`} onClick={() => setOpen(!open)} aria-label="Modell und Modus" title={`${modelLabel(tab, models)} · ${mode?.label ?? 'Modus'}`}>
-        <Settings size={18} />
+      {/* The row under the text has room: name model and mode instead of a bare gear. */}
+      <button className={`sheet-btn${open ? ' on' : ''}`} onClick={() => setOpen(!open)} aria-label="Modell und Modus" title={`${modelLabel(tab, models)} · ${mode?.label ?? 'Modus'}`}>
+        <ModeIcon size={15} />
+        <span className="sheet-btn-label">
+          {modelLabel(tab, models)}
+          <span className="sheet-btn-mode"> · {MODE_PILL[tab.mode ?? 'default'] ?? mode?.label ?? 'Modus'}</span>
+        </span>
+        <ChevronDown size={14} />
       </button>
       {open && (
         <>

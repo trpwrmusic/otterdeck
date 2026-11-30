@@ -1,0 +1,875 @@
+/*
+ * Phone (≤ 760px, also over Tailscale). Loaded last.
+ * One screen at a time: start screen → project → session, back with the arrow or the system gesture.
+ * Separation by brightness and soft shadows, no hairlines; 44px targets; the thumb zone at the bottom.
+ */
+
+@media (max-width: 760px) {
+  :root {
+    --m-card: #17171a;
+    --m-card-press: #1d1d21;
+    --m-shadow: 0 1px 0 rgba(255, 255, 255, 0.035) inset, 0 10px 28px -8px rgba(0, 0, 0, 0.7);
+    --m-gutter: 16px;
+  }
+
+  /* The app is exactly the visible screen; with the keyboard open it ends right above it. */
+  .app.phone {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: var(--vv-top, 0px);
+    height: var(--vv-h, 100%);
+    display: flex;
+    flex-direction: column;
+    background: var(--ground);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .app.phone > main {
+    flex: 1;
+    min-height: 0;
+    margin: 0;
+  }
+
+  /* ---------- shared pieces ---------- */
+
+  .m-icon {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    color: var(--text);
+    background: transparent;
+    transition: background 0.15s, transform 0.12s var(--ease);
+  }
+  .m-icon:active,
+  .m-icon.on {
+    background: var(--active);
+    transform: scale(0.94);
+  }
+  .m-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 40px;
+    padding: 0 18px;
+    border-radius: 999px;
+    background: #232327;
+    color: var(--text);
+    font: 600 14px var(--font);
+    transition: transform 0.12s var(--ease), background 0.15s;
+  }
+  .m-pill.primary {
+    background: var(--primary);
+    color: var(--on-primary);
+  }
+  .m-pill.big {
+    min-height: 48px;
+    font-size: 15px;
+    flex: 1;
+  }
+  .m-pill:active {
+    transform: scale(0.96);
+  }
+  .m-pill:disabled {
+    opacity: 0.4;
+  }
+
+  /* ---------- tab bar ---------- */
+
+  .m-tabbar {
+    flex: none;
+    display: flex;
+    padding: 4px 8px max(6px, env(safe-area-inset-bottom));
+    background: #0e0e10;
+    box-shadow: 0 -10px 28px rgba(0, 0, 0, 0.55);
+    position: relative;
+    z-index: 5;
+  }
+  .m-tabbar button {
+    flex: 1;
+    min-height: 52px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    color: var(--faint);
+    font: 600 11px var(--font);
+    border-radius: 12px;
+    transition: color 0.15s, transform 0.12s var(--ease);
+  }
+  .m-tabbar button.on {
+    color: var(--text);
+  }
+  .m-tabbar button:active {
+    transform: scale(0.94);
+  }
+  .m-tab-icon {
+    position: relative;
+    display: grid;
+  }
+  .m-badge {
+    position: absolute;
+    top: -5px;
+    right: -11px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 9px;
+    background: var(--waiting);
+    color: #1a1204;
+    font: 700 11px/18px var(--font);
+    text-align: center;
+    box-shadow: 0 0 0 2px #0e0e10;
+  }
+  html.kb .m-tabbar {
+    display: none;
+  }
+
+  /* ---------- start screen ---------- */
+
+  .m-home {
+    display: flex;
+    flex-direction: column;
+    background: var(--ground);
+  }
+  .m-home-scroll {
+    flex: 1;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: calc(env(safe-area-inset-top) + 12px) var(--m-gutter) 28px;
+  }
+  .m-home-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 2px;
+    margin: 4px -6px 18px 0;
+  }
+  .m-home-title {
+    flex: 1;
+    min-width: 0;
+    padding-top: 2px;
+  }
+  .m-home-title h1 {
+    font-size: 30px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+  }
+  .m-home-title p {
+    margin-top: 4px;
+    color: var(--muted);
+    font-size: 15px;
+    line-height: 1.4;
+  }
+
+  /* What needs you: one card per session, the most urgent first. */
+  .m-tasks {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-bottom: 28px;
+  }
+  .m-task {
+    background: var(--m-card);
+    border-radius: 18px;
+    padding: 14px 16px 16px;
+    box-shadow: var(--m-shadow);
+    cursor: pointer;
+    transition: transform 0.15s var(--ease), background 0.15s;
+    animation: m-rise 0.28s var(--ease) both;
+  }
+  .m-task:active {
+    transform: scale(0.985);
+    background: var(--m-card-press);
+  }
+  .m-task.waiting {
+    background: linear-gradient(180deg, #221c11, #1a160f);
+    box-shadow: 0 0 0 1px var(--waiting-line) inset, 0 12px 30px -8px rgba(0, 0, 0, 0.75);
+  }
+  .m-task-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .m-task-head .avatar {
+    border-radius: 12px !important;
+  }
+  .m-task-who {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .m-task-project {
+    font-size: 16px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .m-task-session {
+    font-size: 13px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .m-task-state {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 26px;
+    padding: 0 10px 0 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    background: rgba(255, 255, 255, 0.05);
+  }
+  .m-task.waiting .m-task-state {
+    color: var(--waiting-ink);
+    background: rgba(245, 184, 74, 0.12);
+  }
+  .m-task.working .m-task-state {
+    color: var(--working);
+    background: rgba(138, 180, 255, 0.1);
+  }
+  .m-task.done .m-task-state {
+    color: var(--positive);
+    background: rgba(95, 208, 138, 0.1);
+  }
+  .m-task-text {
+    margin: 12px 0 0;
+    font-size: 15px;
+    line-height: 1.45;
+    color: var(--text);
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+  .m-task.working .m-task-text {
+    color: var(--muted);
+  }
+  .m-task-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 14px;
+  }
+  .m-task-time {
+    margin-left: auto;
+    font-size: 12px;
+    color: var(--faint);
+  }
+
+  /* Projects: rows without lines, separated by space; the avatar carries the weight. */
+  .m-projects h2 {
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    margin: 0 0 8px;
+  }
+  .m-row {
+    width: calc(100% + 16px);
+    margin: 0 -8px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 64px;
+    padding: 8px;
+    border-radius: 14px;
+    text-align: left;
+    color: var(--text);
+    text-decoration: none;
+    transition: background 0.15s, transform 0.12s var(--ease);
+  }
+  .m-row:active {
+    background: var(--m-card);
+    transform: scale(0.985);
+  }
+  .m-row .avatar,
+  .m-tile {
+    border-radius: 12px !important;
+  }
+  .m-row.missing .avatar {
+    opacity: 0.45;
+  }
+  .m-tile {
+    flex: none;
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    background: var(--raised);
+    color: var(--muted);
+    border: 1px solid var(--border);
+  }
+  .m-row-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .m-row-name {
+    font-size: 16px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .m-row-group {
+    color: var(--faint);
+    font-weight: 500;
+  }
+  .m-row-group::after {
+    content: ' · ';
+  }
+  .m-row-line {
+    font-size: 13px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .m-row-line.accent {
+    color: var(--waiting-ink);
+  }
+  .m-row-line.quiet {
+    color: var(--faint);
+  }
+  .m-row-mark {
+    flex: none;
+    min-width: 20px;
+    display: grid;
+    place-items: center;
+    color: var(--faint);
+  }
+  .m-row-open {
+    font-size: 12px;
+    color: var(--faint);
+  }
+  .m-more-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    margin: 4px 0;
+    color: var(--muted);
+    font: 500 14px var(--font);
+  }
+  .m-more-toggle svg {
+    transition: transform 0.2s var(--ease);
+  }
+  .m-more-toggle svg.rot {
+    transform: rotate(180deg);
+  }
+
+  /* Update and notification notes: one quiet card each. */
+  .m-note {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin: 0 0 16px;
+    padding: 14px 16px;
+    border-radius: 16px;
+    background: var(--m-card);
+    box-shadow: var(--m-shadow);
+    text-align: left;
+    color: var(--text);
+  }
+  .m-projects + .m-note {
+    margin-top: 24px;
+  }
+  .m-note > svg {
+    flex: none;
+    color: var(--muted);
+  }
+  .m-note > span {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .m-note b {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text);
+  }
+  .m-note:active {
+    transform: scale(0.985);
+  }
+
+  /* The sidebar pieces of the server mode, set into the start screen. */
+  .m-home .section {
+    margin: 0 -8px 20px;
+  }
+  .m-home .section-title {
+    padding: 0 8px 6px;
+    font-size: 13px;
+  }
+  .m-home .row {
+    min-height: 56px;
+  }
+
+  /* ---------- project / session ---------- */
+
+  .m-pane {
+    background: var(--surface);
+  }
+  .m-head {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    min-height: 56px;
+    padding: env(safe-area-inset-top) 4px 0 2px;
+    background: var(--surface);
+    box-shadow: 0 8px 18px -14px rgba(0, 0, 0, 0.9);
+    position: relative;
+    z-index: 3;
+  }
+  .m-back {
+    margin-right: -2px;
+  }
+  .m-head-title {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 48px;
+    padding: 4px 8px 4px 4px;
+    border-radius: 12px;
+    text-align: left;
+    color: var(--text);
+    transition: background 0.15s;
+  }
+  .m-head-title:active {
+    background: var(--active);
+  }
+  .m-head-title .avatar {
+    border-radius: 9px !important;
+  }
+  .m-head-text {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .m-head-project {
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .m-head-session {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.3;
+  }
+  .m-head-session-name {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .m-head-chev {
+    flex: none;
+    color: var(--faint);
+  }
+  .m-head-badge {
+    flex: none;
+    margin-left: auto;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 10px;
+    background: var(--waiting);
+    color: #1a1204;
+    font: 700 12px/20px var(--font);
+    text-align: center;
+  }
+
+  /* The work below the header: full width, no frames. */
+  .m-pane .sheet {
+    margin: 0;
+  }
+  .m-pane .chat-inner {
+    padding: 16px var(--m-gutter) 12px;
+  }
+  .m-pane .term-wrap {
+    padding: 10px 4px 6px 10px;
+  }
+
+  /* Start page of a project: the two ways in at the top, then the chats to continue. */
+  .m-pane .start {
+    padding: 20px var(--m-gutter) 32px;
+    gap: 28px;
+    align-items: stretch;
+  }
+  /* The header already names the project. */
+  .m-pane .start-hero > .avatar,
+  .m-pane .start-hero h2,
+  .m-pane .start-path {
+    display: none;
+  }
+  .m-pane .start-actions .newchat {
+    display: flex;
+  }
+  .m-pane .start-actions .newchat-main {
+    flex: 1;
+    justify-content: center;
+  }
+  .m-pane .start-actions .btn.big {
+    min-height: 52px;
+  }
+  .m-pane .start-hero {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: 14px;
+    align-items: center;
+    text-align: left;
+  }
+  .m-pane .start-hero > .avatar {
+    grid-row: span 2;
+    width: 52px !important;
+    height: 52px !important;
+    border-radius: 14px !important;
+  }
+  .m-pane .start-hero h2 {
+    margin: 0;
+    font-size: 22px;
+    align-self: end;
+  }
+  .m-pane .start-path {
+    align-self: start;
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .m-pane .start-actions {
+    grid-column: 1 / -1;
+    margin-top: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .m-pane .start-actions > * {
+    width: 100%;
+  }
+  .m-pane .start-actions .btn.big {
+    min-height: 48px;
+    justify-content: center;
+  }
+  .m-pane .start-recent h3 {
+    font-size: 20px;
+    font-weight: 700;
+    margin: 0 0 10px;
+  }
+  .m-pane .conv-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .m-pane .conv {
+    min-height: 0;
+    gap: 8px;
+    padding: 14px 16px;
+    border-radius: 16px;
+    background: var(--m-card);
+    box-shadow: var(--m-shadow);
+  }
+  .m-pane .conv-title {
+    -webkit-line-clamp: 2;
+    font-size: 15px;
+  }
+  .m-pane .conv-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* ---------- bottom sheet ---------- */
+
+  .m-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    background: rgba(0, 0, 0, 0.55);
+    display: flex;
+    align-items: flex-end;
+    animation: fade-in 0.15s var(--ease);
+  }
+  .m-sheet {
+    width: 100%;
+    max-height: 82%;
+    display: flex;
+    flex-direction: column;
+    background: #161618;
+    border-radius: 22px 22px 0 0;
+    box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.6);
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+    animation: sheet-up 0.24s var(--ease);
+    transition: transform 0.2s var(--ease);
+  }
+  .m-sheet.full {
+    height: 92%;
+  }
+  .m-grab {
+    flex: none;
+    display: grid;
+    place-items: center;
+    height: 24px;
+    touch-action: none;
+  }
+  .m-grab span {
+    width: 38px;
+    height: 5px;
+    border-radius: 3px;
+    background: #3a3a40;
+  }
+  .m-sheet-title {
+    padding: 2px 20px 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--faint);
+  }
+  .m-sheet-body {
+    overflow-y: auto;
+    padding: 0 8px;
+    overscroll-behavior: contain;
+  }
+  .m-sheet-empty {
+    padding: 8px 12px 4px;
+    color: var(--muted);
+  }
+  .m-item {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 56px;
+    padding: 6px 6px 6px 12px;
+    border-radius: 14px;
+    text-align: left;
+    color: var(--text);
+    transition: background 0.12s;
+  }
+  .m-item:active,
+  .m-item.on {
+    background: #202024;
+  }
+  .m-item-icon {
+    flex: none;
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    border-radius: 10px;
+    background: #222226;
+    color: var(--muted);
+  }
+  .m-item.on .m-item-icon {
+    color: var(--text);
+  }
+  .m-item-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .m-item-label {
+    font-size: 16px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .m-item-sub {
+    font-size: 13px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .m-item.danger,
+  .m-item.danger .m-item-icon {
+    color: var(--danger);
+  }
+  .m-item-close {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    color: var(--faint);
+  }
+  .m-item-close:active {
+    background: #2a2a2f;
+    color: var(--text);
+  }
+  .m-sheet-actions {
+    display: flex;
+    gap: 10px;
+    padding: 14px 4px 4px;
+  }
+
+  /* ---------- full-screen layer (changes) ---------- */
+
+  .m-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+    animation: m-slide 0.24s var(--ease);
+  }
+  .m-layer-title {
+    font-size: 17px;
+    font-weight: 600;
+  }
+  .m-layer-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    overflow: hidden;
+  }
+  .m-layer-body .side-panel {
+    display: flex !important;
+    flex: 1;
+    width: auto !important;
+    max-width: none !important;
+    border: 0;
+    box-shadow: none;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  /* ---------- chats, settings, add: full pages with the tab bar ---------- */
+
+  .app.phone .pane.chats,
+  .app.phone .pane.settings,
+  .app.phone .pane.add {
+    margin: 0;
+    padding-top: env(safe-area-inset-top);
+    overflow-y: auto;
+    background: var(--ground);
+  }
+  .app.phone .chats-inner,
+  .app.phone .settings-inner,
+  .app.phone .add-inner {
+    padding: 16px var(--m-gutter) 32px;
+  }
+  .app.phone .chats-inner h1,
+  .app.phone .settings-inner h1,
+  .app.phone .add-inner h1 {
+    font-size: 30px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  /* Dragging onto the sidebar does not exist here. */
+  .app.phone .chats-lead {
+    display: none;
+  }
+  .app.phone .chats-inner h1 {
+    margin-bottom: 14px;
+  }
+  .app.phone .chats-bar {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .app.phone .chats-bar .field {
+    flex: 1 1 100%;
+  }
+  .app.phone .chats-bar .segmented {
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .app.phone .chat-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .app.phone .chat-card {
+    min-height: 0;
+    padding: 14px 16px;
+    border-radius: 16px;
+    background: var(--m-card);
+    box-shadow: var(--m-shadow);
+  }
+  /* Settings: the explanation keeps its width, a control that does not fit moves below it. */
+  .app.phone .set-card {
+    border-radius: 16px;
+    background: var(--m-card);
+  }
+  .app.phone .set-row {
+    flex-wrap: wrap;
+    row-gap: 10px;
+    padding: 14px 16px;
+  }
+  .app.phone .set-text {
+    flex: 1 1 210px;
+  }
+  .app.phone .set-control {
+    max-width: 100%;
+  }
+
+  /* The keyboard covers the home indicator; the chat box needs no room for it then. */
+  html.kb .app.phone .composer-wrap {
+    padding-bottom: 8px;
+  }
+}
+
+@keyframes m-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes m-slide {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .m-task,
+  .m-sheet,
+  .m-layer {
+    animation: none;
+  }
+}
+
+/* Search on the phone: no keyboard shortcuts, rows big enough for a thumb. */
+@media (max-width: 760px) {
+  .app.phone .palette .kbd,
+  .app.phone .palette-enter {
+    display: none;
+  }
+  .app.phone .palette-scrim {
+    padding-top: calc(env(safe-area-inset-top) + 12px);
+  }
+  .app.phone .palette {
+    max-height: 70%;
+  }
+  .app.phone .palette-item {
+    min-height: 48px;
+  }
+}

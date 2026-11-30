@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Menu } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
 import type { AppState, Chat, TabView } from '../../shared/types';
 import { api, useAppState, usePersisted } from './api';
 import { AddProject } from './AddProject';
@@ -10,6 +10,8 @@ import { SettingsPage } from './SettingsPage';
 import { SetupPage } from './SetupPage';
 import { fullName, Sidebar, sidebarOrder } from './Sidebar';
 import { shortcutFor } from './shortcuts';
+import { TabBar, usePhone, useVisualViewport, type PhoneSection } from './mobile';
+import { MobileHome } from './MobileHome';
 
 const notifySupported = typeof Notification !== 'undefined';
 
@@ -23,7 +25,9 @@ export function App() {
   const setAdding = (on: boolean) => setView(on ? 'add' : 'project');
   const [dragging, setDragging] = useState(false);
   const [chatsReload, setChatsReload] = useState(0);
-  const [toast, setToast] = useState<{ text: string; action?: { label: string; run: () => void } } | null>(null);
+  const [toast, setToast] = useState<{ text: string; sub?: string; action?: { label: string; run: () => void } } | null>(null);
+  /** The pointer rests on the toast: it stays until you leave it. */
+  const [toastHold, setToastHold] = useState(false);
   const [permission, setPermission] = useState<NotificationPermission | 'unsupported'>(
     notifySupported ? Notification.permission : 'unsupported',
   );
@@ -39,8 +43,32 @@ export function App() {
 
   /** Narrow windows: the sidebar is a sheet that opens over the work. */
   const [navOpen, setNavOpen] = useState(false);
-  // Phone start: straight into what needs you (a waiting session, then a finished unread one),
-  // otherwise back where you were. The project list only when nothing was open yet.
+  /** Phone: the start screen (sessions that need you, then projects) instead of the sidebar. */
+  const phone = usePhone();
+  const [phoneHome, setPhoneHome] = useState(true);
+  const phoneRef = useRef(phone);
+  phoneRef.current = phone;
+  useVisualViewport(phone);
+  /** Phone: into a project. A history entry makes the system back gesture return to the start screen. */
+  const enterPane = useCallback(() => {
+    if (!phoneRef.current) return;
+    if (history.state?.otter !== 'pane') history.pushState({ otter: 'pane' }, '');
+    setPhoneHome(false);
+  }, []);
+  const goHome = useCallback(() => {
+    if (history.state?.otter === 'pane') history.back();
+    else setPhoneHome(true);
+  }, []);
+  useEffect(() => {
+    const onPop = () => {
+      if (!phoneRef.current) return;
+      setPhoneHome(true);
+      setView('project');
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+  // Phone start: the start screen shows what needs you first. A link with ?project=… goes straight there.
   const booted = useRef(false);
   const justAdded = useRef<{ id: string; at: number } | null>(null);
   useEffect(() => {
@@ -53,18 +81,10 @@ export function App() {
       if (state.projects.some((p) => p.id === wanted)) {
         setView('project');
         setSelected(wanted);
+        setPhoneHome(false);
         return;
       }
     }
-    if (!window.matchMedia('(max-width: 760px)').matches) return;
-    const newest = (list: typeof state.tabs) => [...list].sort((a, b) => b.changedAt - a.changedAt)[0];
-    const urgent = newest(state.tabs.filter((t) => t.status === 'waiting')) ?? newest(state.tabs.filter((t) => t.status === 'done' && t.unseen));
-    if (urgent && state.projects.some((p) => p.id === urgent.projectId)) {
-      setSelected(urgent.projectId);
-      setActiveTabs((m) => ({ ...m, [urgent.projectId]: urgent.id }));
-      return;
-    }
-    if (!state.projects.some((p) => p.id === selected)) setNavOpen(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
   const [palette, setPalette] = useState(false);
@@ -75,8 +95,9 @@ export function App() {
       setView('project');
       setSelected(id);
       setNavOpen(false);
+      enterPane();
     },
-    [setSelected],
+    [setSelected, enterPane],
   );
 
   // Short messages from anywhere in the app (e.g. an icon that could not be stored).
@@ -87,9 +108,12 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (!toast) return;
+    if (!toast || toastHold) return;
     const t = setTimeout(() => setToast(null), 7000);
     return () => clearTimeout(t);
+  }, [toast, toastHold]);
+  useEffect(() => {
+    if (!toast) setToastHold(false);
   }, [toast]);
 
   /** Continue a chat inside a project (copies it there first if needed). */
@@ -151,13 +175,13 @@ export function App() {
 
   const current = tabs.find((t) => t.id === activeTab);
   useEffect(() => {
-    if (visible && !adding && current?.unseen) api.seen(current.id).catch(() => {});
-  }, [visible, adding, current?.id, current?.unseen]);
+    if (visible && !adding && !(phone && phoneHome) && current?.unseen) api.seen(current.id).catch(() => {});
+  }, [visible, adding, phone, phoneHome, current?.id, current?.unseen]);
 
   // ---------- notifications ----------
   const prev = useRef<Map<string, TabView>>(new Map());
   const viewing = useRef<{ tab: string | null; visible: boolean }>({ tab: null, visible });
-  viewing.current = { tab: adding ? null : activeTab, visible };
+  viewing.current = { tab: adding || (phone && phoneHome) ? null : activeTab, visible };
 
   const openTab = useCallback(
     (tabId: string) => {
@@ -190,7 +214,7 @@ export function App() {
       const title = waiting ? `${name} wartet auf dich` : `${name} ist fertig`;
       const body = waiting ? t.question ?? 'Claude braucht eine Antwort' : t.lastMessage ?? t.title;
       // In the window: a short note with a way there. Outside it: a Windows notification.
-      if (viewing.current.visible) setToast({ text: title, action: { label: waiting ? 'Antworten' : 'Ansehen', run: () => openTabRef.current(t.id) } });
+      if (viewing.current.visible) setToast({ text: title, sub: body ?? undefined, action: { label: waiting ? 'Antworten' : 'Ansehen', run: () => openTabRef.current(t.id) } });
       else if (permission === 'granted') notify(title, body, t.id, openTabRef);
     }
   }, [state, permission]);
@@ -312,13 +336,25 @@ export function App() {
       </div>
     );
 
+  // Phone: start screen, chats and settings carry the tab bar; inside a project the chat box takes the edge.
+  const onHome = phone && view === 'project' && (phoneHome || !project);
+  const section: PhoneSection | null = view === 'chats' ? 'chats' : view === 'settings' ? 'settings' : view === 'add' || onHome ? 'home' : null;
+  const goSection = (s: PhoneSection) => {
+    if (s === 'home') {
+      setView('project');
+      setPhoneHome(true);
+    } else setView(s);
+  };
+
   return (
-    <div className={`app${navOpen ? ' nav-open' : ''}`}>
-      <button className="icon-btn menu-btn nav-toggle" onClick={() => setNavOpen(!navOpen)} aria-label="Projekte">
-        <Menu size={18} />
-      </button>
-      {navOpen && <div className="nav-scrim" onClick={() => setNavOpen(false)} />}
-      <Sidebar
+    <div className={`app${navOpen ? ' nav-open' : ''}${phone ? ' phone' : ''}${phone && section ? ' with-tabbar' : ''}`}>
+      {!phone && (
+        <button className="icon-btn menu-btn nav-toggle" onClick={() => setNavOpen(!navOpen)} aria-label="Projekte">
+          <Menu size={18} />
+        </button>
+      )}
+      {navOpen && !phone && <div className="nav-scrim" onClick={() => setNavOpen(false)} />}
+      {!phone && <Sidebar
         state={state}
         selectedId={project?.id ?? null}
         onSelect={selectProject}
@@ -343,9 +379,24 @@ export function App() {
           const next = list.find((t) => t.id !== activeTab) ?? list[0];
           if (next) openTab(next.id);
         }}
-      />
+      />}
       {state.setup ? (
         <SetupPage state={state} />
+      ) : onHome ? (
+        <MobileHome
+          state={state}
+          onOpenTab={openTab}
+          onOpenProject={selectProject}
+          onOpenHandoff={(pid, tid) => {
+            selectProject(pid);
+            if (tid) setTimeout(() => activate(pid, tid), 400);
+          }}
+          onAdd={() => setView('add')}
+          onSearch={() => setPalette(true)}
+          onSettings={() => setView('settings')}
+          notifyPermission={permission}
+          onEnableNotifications={() => Notification.requestPermission().then(setPermission)}
+        />
       ) : view === 'settings' ? (
         <SettingsPage state={state} />
       ) : view === 'chats' ? (
@@ -357,7 +408,11 @@ export function App() {
           onOpen={(chat) =>
             chat.projectId
               ? openChat(chat, chat.projectId)
-              : setToast({ text: 'Dieser Chat gehört noch zu keinem Projekt. Zieh ihn auf eins in der Seitenleiste.' })
+              : setToast({
+                  text: phone
+                    ? 'Dieser Chat gehört noch zu keinem Projekt. Ordne ihn am Computer einem Projekt zu.'
+                    : 'Dieser Chat gehört noch zu keinem Projekt. Zieh ihn auf eins in der Seitenleiste.',
+                })
           }
         />
       ) : adding || !project ? (
@@ -368,6 +423,7 @@ export function App() {
             justAdded.current = { id, at: Date.now() };
             setAdding(false);
             setSelected(id);
+            enterPane();
           }}
         />
       ) : (
@@ -386,7 +442,11 @@ export function App() {
           focusTask={focusTask}
           activeTab={activeTab}
           onActivate={(id) => activate(project.id, id)}
+          onHome={goHome}
         />
+      )}
+      {phone && section && !state.setup && (
+        <TabBar section={section} waiting={state.tabs.filter((t) => t.status === 'waiting').length} onGo={goSection} />
       )}
       {palette && (
         <CommandPalette
@@ -407,8 +467,12 @@ export function App() {
         />
       )}
       {toast && (
-        <div className="toast" role="status">
-          <span>{toast.text}</span>
+        // Top right (phone: top), away from the chat box, so it never covers what you type.
+        <div className="toast" role="status" onMouseEnter={() => setToastHold(true)} onMouseLeave={() => setToastHold(false)}>
+          <span className="toast-text">
+            <span className="toast-title">{toast.text}</span>
+            {toast.sub && <span className="toast-sub">{toast.sub}</span>}
+          </span>
           {toast.action && (
             <button
               className="btn small primary"
@@ -420,6 +484,9 @@ export function App() {
               {toast.action.label}
             </button>
           )}
+          <button className="toast-close" onClick={() => setToast(null)} aria-label="Schließen">
+            <X size={14} />
+          </button>
         </div>
       )}
       {!connected && (

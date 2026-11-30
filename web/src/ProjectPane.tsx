@@ -12,6 +12,8 @@ import { COMMENTS_LEAD, DiffView, FileView, formatComments, type ReviewComment }
 import { TerminalView } from './TerminalView';
 import { ChatView } from './chat/ChatView';
 import { Glide } from './Glide';
+import { PHONE_QUERY, usePhone } from './mobile';
+import { PhoneLayer, PhoneSessionHead } from './MobileSession';
 
 /** Diff and file tabs live only in this window, next to the terminal tabs. */
 interface ViewTab {
@@ -36,6 +38,8 @@ interface Props {
   focusTask?: number | null;
   activeTab: string | null; // null = start page
   onActivate: (tabId: string | null) => void;
+  /** Phone: back to the start screen. */
+  onHome?: () => void;
 }
 
 function tabAttention(t: TabView) {
@@ -48,11 +52,17 @@ function tabAttention(t: TabView) {
 const RUNNING = new Set(['starting', 'ready', 'working', 'waiting', 'done']);
 const fileName = (p: string) => p.split('/').pop() ?? p;
 
-export function ProjectPane({ project, tabs, accounts, usage, remote, isRemote, server, serverMode, nola, agy, focusTask, activeTab, onActivate }: Props) {
+export function ProjectPane({ project, tabs, accounts, usage, remote, isRemote, server, serverMode, nola, agy, focusTask, activeTab, onActivate, onHome }: Props) {
   const [handoffTab, setHandoffTab] = useState<string | null>(null);
+  const phone = usePhone();
+  /** Phone: the changes panel as a full-screen layer instead of the side column. */
+  const [phoneChanges, setPhoneChanges] = useState(false);
   // A NOLA task picked in the search shows up in the side panel, so the panel has to be open.
   useEffect(() => {
-    if (focusTask) setPanelOpen(true);
+    if (focusTask) {
+      setPanelOpen(true);
+      if (window.matchMedia(PHONE_QUERY).matches) setPhoneChanges(true);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusTask]);
   const [views, setViews] = usePersisted<ViewTab[]>(`otter.views.${project.id}`, []);
@@ -149,6 +159,117 @@ export function ProjectPane({ project, tabs, accounts, usage, remote, isRemote, 
 
   const hasTabs = tabs.length + views.length > 0;
 
+  const continueDialog = continueFor && (
+    <ProviderDialog
+      agy={!!agy}
+      accounts={accounts}
+      title="Chat fortsetzen mit …"
+      note="Der bisherige Chat geht als Datei mit. Der neue Anbieter liest ihn und macht an derselben Stelle weiter; der alte Tab bleibt offen."
+      current={null}
+      onClose={() => setContinueFor(null)}
+      onPick={(c) => {
+        const from = continueFor;
+        setContinueFor(null);
+        api
+          .continueWith(from, c)
+          .then(({ id }) => setTimeout(() => onActivate(id), 300))
+          .catch((err) => window.dispatchEvent(new CustomEvent('otter:toast', { detail: err.message })));
+      }}
+    />
+  );
+
+  const changesPanel = (onOpened?: () => void) => (
+    <ChangesPanel
+      project={project}
+      mode={mode}
+      onMode={setMode}
+      onOpenDiff={(p) => (onOpened?.(), openView('diff', p))}
+      onOpenFile={(p) => (onOpened?.(), openView('file', p))}
+      activePath={currentView?.path ?? null}
+      nola={nola}
+      focusTask={focusTask}
+      onActivate={(id) => (onOpened?.(), setTimeout(() => onActivate(id), 300))}
+      footer={
+        <>
+          <UsageCard
+            account={(current?.kind === 'claude' ? current.account : null) ?? tabs.find((t) => t.kind === 'claude')?.account ?? project.account}
+            accounts={accounts}
+            usage={usage}
+          />
+          {remote && !serverMode && <RemoteCard remote={remote} isRemote={!!isRemote} />}
+          {!serverMode && !isRemote && <ServerCard server={server ?? null} projectId={project.id} onActivate={(id) => setTimeout(() => onActivate(id), 300)} />}
+        </>
+      }
+    />
+  );
+
+  if (phone)
+    return (
+      <main className="pane m-pane">
+        <PhoneSessionHead
+          project={project}
+          tabs={tabs}
+          views={views}
+          current={current}
+          currentView={currentView}
+          mode={currentMode}
+          canHandoff={!!server?.tokenAt && !serverMode}
+          onBack={() => onHome?.()}
+          onActivate={onActivate}
+          onNewChat={() => open('claude')}
+          onShell={() => open('shell')}
+          onToggleView={() => current && setViewOf(current.id, currentMode === 'chat' ? 'terminal' : 'chat')}
+          onChanges={() => setPhoneChanges(true)}
+          onHandoff={(t) => setHandoffTab(t.id)}
+          onContinue={(t) => setContinueFor(t.id)}
+          onRestart={(t) => api.restartTab(t.id)}
+          onClose={close}
+          onCloseView={closeView}
+        />
+        <div className="sheet">
+          <div className="pane-col">
+            <div className="pane-body">
+              {currentView ? (
+                <div className="doc-card" key={currentView.id}>
+                  {currentView.kind === 'diff' ? (
+                    <DiffView
+                      project={project}
+                      path={currentView.path}
+                      mode={mode}
+                      comments={comments}
+                      onAddComment={(c) => setComments((cs) => [...cs, c])}
+                      onRemoveComment={(c) => setComments((cs) => cs.filter((x) => x !== c))}
+                      onSend={sendComments}
+                      sending={sending}
+                    />
+                  ) : (
+                    <FileView project={project} path={currentView.path} />
+                  )}
+                </div>
+              ) : current && currentMode === 'chat' ? (
+                <div className="doc-card chat-pane" key={`chat-${current.id}`}>
+                  <ChatView tab={current} onShowTerminal={() => setViewOf(current.id, 'terminal')} />
+                </div>
+              ) : current ? (
+                <div className="term-card" key={current.id}>
+                  <TerminalView tab={current} active />
+                </div>
+              ) : (
+                <StartPage project={project} accounts={accounts} onOpen={open} agy={agy} />
+              )}
+            </div>
+          </div>
+        </div>
+        {continueDialog}
+        {handoffTab && <HandoffDialog tabId={handoffTab} onClose={() => setHandoffTab(null)} />}
+        {phoneChanges && (
+          <PhoneLayer title="Änderungen" onClose={() => setPhoneChanges(false)}>
+            {changesPanel(() => setPhoneChanges(false))}
+          </PhoneLayer>
+        )}
+      </main>
+    );
+
   return (
     <main className="pane">
       <header className="pane-head">
@@ -233,24 +354,7 @@ export function ProjectPane({ project, tabs, accounts, usage, remote, isRemote, 
               ]}
             />
           )}
-          {continueFor && (
-            <ProviderDialog
-              agy={!!agy}
-              accounts={accounts}
-              title="Chat fortsetzen mit …"
-              note="Der bisherige Chat geht als Datei mit. Der neue Anbieter liest ihn und macht an derselben Stelle weiter; der alte Tab bleibt offen."
-              current={null}
-              onClose={() => setContinueFor(null)}
-              onPick={(c) => {
-                const from = continueFor;
-                setContinueFor(null);
-                api
-                  .continueWith(from, c)
-                  .then(({ id }) => setTimeout(() => onActivate(id), 300))
-                  .catch((err) => window.dispatchEvent(new CustomEvent('otter:toast', { detail: err.message })));
-              }}
-            />
-          )}
+          {continueDialog}
           <button
             className={`icon-btn panel-toggle${panelOpen ? ' on' : ''}`}
             onClick={() => setPanelOpen(!panelOpen)}
@@ -360,30 +464,7 @@ export function ProjectPane({ project, tabs, accounts, usage, remote, isRemote, 
         </div>
 
         {handoffTab && <HandoffDialog tabId={handoffTab} onClose={() => setHandoffTab(null)} />}
-        {panelOpen && (
-          <ChangesPanel
-            project={project}
-            mode={mode}
-            onMode={setMode}
-            onOpenDiff={(p) => openView('diff', p)}
-            onOpenFile={(p) => openView('file', p)}
-            activePath={currentView?.path ?? null}
-            nola={nola}
-            focusTask={focusTask}
-            onActivate={(id) => setTimeout(() => onActivate(id), 300)}
-            footer={
-              <>
-              <UsageCard
-                account={(current?.kind === 'claude' ? current.account : null) ?? tabs.find((t) => t.kind === 'claude')?.account ?? project.account}
-                accounts={accounts}
-                usage={usage}
-              />
-              {remote && !serverMode && <RemoteCard remote={remote} isRemote={!!isRemote} />}
-              {!serverMode && !isRemote && <ServerCard server={server ?? null} projectId={project.id} onActivate={(id) => setTimeout(() => onActivate(id), 300)} />}
-              </>
-            }
-          />
-        )}
+        {panelOpen && changesPanel()}
       </div>
     </main>
   );

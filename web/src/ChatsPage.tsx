@@ -4,6 +4,7 @@ import type { AccountView, Chat, ProjectView } from '../../shared/types';
 import { api, timeAgo } from './api';
 import { ProjectAvatar } from './bits';
 import { Glide } from './Glide';
+import { PHONE_QUERY } from './mobile';
 
 export const CHAT_MIME = 'application/x-otter-chat';
 
@@ -79,7 +80,7 @@ export function ChatsPage({ projects, accounts, onOpen, onDragState, reload }: P
         <div className="chats-bar">
           <div className="field">
             <Search size={18} className="field-icon" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Chats durchsuchen" spellCheck={false} autoFocus />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Chats durchsuchen" spellCheck={false} autoFocus={!window.matchMedia(PHONE_QUERY).matches} />
           </div>
           <div className="segmented">
             <Glide selector="button.on" watch={[onlyLoose]} />

@@ -520,19 +520,103 @@
 
 /* ---------- composer: attachments, the + button and the mode menu ---------- */
 
+/* The text on top over the full width; below it one slim row: + · model · mode, send on the right. */
 .composer {
   flex-direction: column;
   align-items: stretch;
-  gap: 8px;
-  padding: 8px;
+  gap: 2px;
+  padding: 8px 8px 6px;
 }
-.composer-row {
+.composer-text {
   display: flex;
-  align-items: flex-end;
-  gap: 6px;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 2px 8px 0;
+  cursor: text;
 }
-.composer-row textarea {
-  padding-left: 4px;
+.composer-text textarea {
+  min-width: 0;
+  min-height: 30px;
+  max-height: 240px;
+  padding: 4px 0;
+}
+.composer-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 36px;
+}
+.composer-gap {
+  flex: 1;
+  align-self: stretch;
+  cursor: text;
+}
+.composer-bar .round-btn {
+  width: 34px;
+  height: 34px;
+}
+.composer-bar .mode-btn {
+  height: 32px;
+  padding: 0 9px;
+}
+.composer-bar .mode-btn-label {
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* the pickers sit on the left now: their menus open up and to the right */
+.composer-bar .mode-menu,
+.composer-bar .model-menu.up {
+  left: 0;
+  right: auto;
+}
+.composer .attachments {
+  padding-bottom: 4px;
+}
+.composer .suggest-chip {
+  margin: 0 0 4px;
+}
+/* "!": the prompt sign stands before the first line of text */
+.composer-text .shell-bang {
+  width: 24px;
+  height: 24px;
+  margin: 3px 0 0;
+  font-size: 14px;
+}
+
+/* Phone: 44px touch targets, 16px text (no zoom), the box stays short so the chat shows above the keyboard. */
+@media (max-width: 760px) {
+  .composer {
+    padding: 6px 6px 4px;
+    gap: 0;
+  }
+  .composer-text {
+    padding: 4px 8px 0;
+  }
+  .composer-text textarea {
+    line-height: 24px;
+    min-height: 32px;
+    max-height: 176px;
+  }
+  .composer-text .shell-bang {
+    margin-top: 4px;
+  }
+  .composer-bar {
+    min-height: 44px;
+    gap: 4px;
+  }
+  .composer-bar .round-btn {
+    position: relative;
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+  }
+  /* 40px to see, 44px to hit */
+  .composer-bar .round-btn::after {
+    content: '';
+    position: absolute;
+    inset: -2px;
+  }
 }
 .round-btn.plain {
   background: transparent;
@@ -1126,7 +1210,12 @@
   background: var(--raised);
   color: var(--muted);
 }
+/* A long title ends in "…" instead of pushing the buttons out of the row. */
+.handoff-row .row-name {
+  display: block;
+}
 .handoff-actions {
+  width: auto;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -1134,6 +1223,16 @@
 .handoff-actions .icon-btn {
   width: 26px;
   height: 26px;
+}
+/* With a mouse the buttons appear on hover, so the title has the full width the rest of the time. */
+@media (hover: hover) {
+  .handoff-actions .icon-btn {
+    display: none;
+  }
+  .handoff-row:hover .handoff-actions .icon-btn,
+  .handoff-row:focus-within .handoff-actions .icon-btn {
+    display: grid;
+  }
 }
 @keyframes fade-in {
   from {
@@ -1476,12 +1575,39 @@ button.model-row:hover,
 .composer-wrap {
   position: relative;
 }
+/* "Opus 4.7 · Auto": names model and mode, opens the sheet */
 .sheet-btn {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 40px;
+  padding: 0 10px 0 12px;
+  border-radius: 10px;
+  font: 500 14px var(--font);
+  color: var(--text-2);
+  transition: background 0.15s, color 0.15s, transform 0.1s var(--spring, ease-out);
+}
+.sheet-btn > svg {
   flex: none;
+  color: var(--muted);
+}
+.sheet-btn:active {
+  transform: scale(0.97);
 }
 .sheet-btn.on {
   color: var(--text);
   background: var(--active);
+}
+.sheet-btn-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sheet-btn-mode {
+  color: var(--faint);
 }
 .sheet-scrim {
   position: fixed;
