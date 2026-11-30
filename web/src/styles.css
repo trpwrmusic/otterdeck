@@ -832,19 +832,16 @@ h3 {
   width: 100%;
   max-width: 820px;
 }
-.start-recent h3,
-.add-suggest h3 {
+.start-recent h3 {
   font-size: 15px;
   margin: 0 2px 12px;
 }
-.conv-grid,
-.suggest-grid {
+.conv-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
   gap: var(--gap);
 }
-.conv,
-.suggest {
+.conv {
   text-align: left;
   background: var(--raised);
   border: 1px solid transparent;
@@ -858,14 +855,12 @@ h3 {
   gap: 10px;
   min-height: 96px;
 }
-.conv:hover,
-.suggest:hover {
+.conv:hover {
   background: var(--surface);
   border-color: var(--control);
   transform: translateY(-1px);
 }
-.conv:active,
-.suggest:active {
+.conv:active {
   transform: scale(0.985);
 }
 .conv-title {
@@ -889,19 +884,9 @@ h3 {
   background: var(--surface);
   overflow-y: auto;
 }
-.add-inner {
-  width: 100%;
-  max-width: 820px;
-  margin: 0 auto;
-  padding: 7vh 24px 40px;
-}
-.add-inner h1,
 .chats-inner h1 {
   font-size: 24px;
   margin-bottom: 20px;
-}
-.add-form {
-  position: relative;
 }
 .field {
   display: flex;
@@ -929,64 +914,6 @@ h3 {
   font-size: 15px;
   padding: 7px 0;
   min-width: 0;
-}
-.add-error {
-  color: var(--danger);
-  margin: 10px 14px 0;
-  font-size: 13px;
-}
-.dir-list {
-  margin-top: 8px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  box-shadow: var(--shadow-float);
-  padding: 5px;
-  max-height: 320px;
-  overflow-y: auto;
-  animation: rise 0.2s var(--ease);
-}
-.dir {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 7px 10px;
-  border-radius: 7px;
-  text-align: left;
-}
-.dir svg {
-  color: var(--faint);
-}
-.dir:hover,
-.dir.hi {
-  background: var(--hover);
-}
-.add-suggest {
-  margin-top: 44px;
-}
-.suggest {
-  gap: 2px;
-}
-.suggest-icon {
-  color: var(--accent);
-  margin-bottom: 8px;
-}
-.suggest-name {
-  font-weight: 600;
-  font-size: 15px;
-}
-.suggest-path {
-  font-size: 12px;
-  color: var(--faint);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.suggest-time {
-  font-size: 12px;
-  color: var(--muted);
-  margin-top: 6px;
 }
 
 /* ---------- menu, toast, offline (these float: they get the one shadow) ---------- */

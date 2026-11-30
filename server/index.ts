@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
-import type { AppState, EventMsg, ProjectView, SettingsView, TermClientMsg } from '../shared/types.ts';
+import type { AppState, EventMsg, FolderEntry, FolderListing, FolderRoot, ProjectView, SettingsView, TermClientMsg } from '../shared/types.ts';
 import { claudeBin, DATA_DIR, DEFAULT_CLAUDE_DIR, DEV, DEV_WEB_PORT, findClaude, FOUND_SHELL, HOOK_TOKEN, HOST, ICON_DIR, PORT, SERVER_MODE, UPLOAD_DIR, WEB_DIST, HOME } from './config.ts';
 import { recordUsage, usageViews } from './usage.ts';
 import { FOUND_TASK_DIR, bringBack, closeTask, connectToken, handOff, pollServer, receiveUpload, resultBundle, resultTranscript, serverInfo, serverView, setServer, startTask, storeToken } from './handoff.ts';
@@ -317,23 +317,110 @@ function projectIcon(dir: string): string | null {
   return file;
 }
 
-function listDirs(input: string) {
-  const win = path.sep === '\\';
-  let raw = win ? input.trim().replace(/\//g, '\\') : input.trim();
-  if (!win && raw.startsWith('~')) raw = HOME + raw.slice(1);
-  if (win ? !/^[a-zA-Z]:/.test(raw) : !raw.startsWith('/')) return [];
-  const endsWithSep = raw.endsWith(path.sep);
-  const parent = endsWithSep ? raw : path.dirname(raw);
-  const prefix = endsWithSep ? '' : path.basename(raw).toLowerCase();
+// ---------- folder browser of "Projekt hinzufügen" ----------
+
+const WIN = path.sep === '\\';
+
+/** A typed or pasted folder path as an absolute path, or null. ~ is the home folder. */
+function absFolder(input: string): string | null {
+  let raw = input.trim().replace(/^"(.*)"$/, '$1');
+  if (WIN) raw = raw.replace(/\//g, '\\');
+  if (raw === '~' || raw.startsWith('~' + path.sep) || raw.startsWith('~/')) raw = HOME + raw.slice(1);
+  if (WIN ? !/^[a-zA-Z]:/.test(raw) : !raw.startsWith('/')) return null;
+  if (WIN && /^[a-zA-Z]:$/.test(raw)) raw += '\\';
+  return path.resolve(raw);
+}
+
+let rootCache: { at: number; roots: FolderRoot[] } | null = null;
+
+/** Quick places: home, Desktop, documents, usual dev folders, drives. */
+function folderRoots(): FolderRoot[] {
+  if (rootCache && Date.now() - rootCache.at < 60_000) return rootCache.roots;
+  const roots: FolderRoot[] = [];
+  const isDir = (p: string) => {
+    try {
+      return fs.statSync(p).isDirectory();
+    } catch {
+      return false;
+    }
+  };
+  const add = (kind: FolderRoot['kind'], label: string, candidates: string[]) => {
+    const p = candidates.find(isDir);
+    if (p && !roots.some((r) => samePath(r.path, p))) roots.push({ kind, label, path: p });
+  };
+  const short = (p: string) => (p.toLowerCase().startsWith(HOME.toLowerCase() + path.sep) ? '~' + p.slice(HOME.length) : p);
+  add('home', 'Benutzerordner', [HOME]);
+  add('desktop', 'Desktop', ['Desktop', 'Schreibtisch', 'OneDrive/Desktop'].map((d) => path.join(HOME, d)));
+  add('docs', 'Dokumente', ['Documents', 'Dokumente', 'OneDrive/Dokumente', 'OneDrive/Documents'].map((d) => path.join(HOME, d)));
+  const dev = [
+    ...(WIN ? ['C:\\dev', 'D:\\dev', 'C:\\code', 'C:\\projects', 'C:\\src'] : []),
+    ...['dev', 'code', 'projects', 'Projekte', 'src', 'repos', 'source/repos', 'git'].map((d) => path.join(HOME, d)),
+  ];
+  for (const d of dev) add('dev', short(d), [d]);
+  if (WIN) {
+    for (let c = 67; c <= 90; c++) add('drive', String.fromCharCode(c) + ':', [String.fromCharCode(c) + ':\\']);
+  } else add('drive', '/', ['/']);
+  rootCache = { at: Date.now(), roots };
+  return roots;
+}
+
+/** Where the browser starts without a remembered folder: the first dev folder, else home. */
+function defaultFolder() {
+  return folderRoots().find((r) => r.kind === 'dev')?.path ?? HOME;
+}
+
+const HIDDEN_DIRS = new Set(['node_modules', 'system volume information', '__pycache__']);
+
+function listFolder(input: string): { status: number; body: FolderListing | { error: string } } {
+  const dir = input.trim() ? absFolder(input) : defaultFolder();
+  if (!dir) return { status: 400, body: { error: WIN ? 'Bitte einen vollständigen Pfad wie C:\\dev\\projekt.' : 'Bitte einen vollständigen Pfad wie ~/dev/projekt.' } };
+  let ents: fs.Dirent[];
   try {
-    return fs
-      .readdirSync(win && parent.length === 2 ? parent + '\\' : parent, { withFileTypes: true })
-      .filter((e) => e.isDirectory() && !/^[.$]/.test(e.name) && e.name.toLowerCase().startsWith(prefix))
-      .slice(0, 30)
-      .map((e) => path.join(parent, e.name));
-  } catch {
-    return [];
+    const st = fs.statSync(dir);
+    if (!st.isDirectory()) return { status: 400, body: { error: 'Das ist eine Datei, kein Ordner.' } };
+    ents = fs.readdirSync(dir, { withFileTypes: true });
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    return code === 'EPERM' || code === 'EACCES'
+      ? { status: 403, body: { error: 'Kein Zugriff auf diesen Ordner.' } }
+      : { status: 404, body: { error: 'Diesen Ordner gibt es nicht.' } };
   }
+  const projectAt = (p: string) => data.projects.find((x) => !x.free && samePath(x.path, p))?.id ?? null;
+  const names = ents
+    .filter((e) => {
+      if (/^[.$]/.test(e.name) || HIDDEN_DIRS.has(e.name.toLowerCase())) return false;
+      if (e.isDirectory()) return true;
+      if (!e.isSymbolicLink()) return false; // junctions and links to folders count as folders
+      try {
+        return fs.statSync(path.join(dir, e.name)).isDirectory();
+      } catch {
+        return false;
+      }
+    })
+    .map((e) => e.name)
+    .sort((a, b) => a.localeCompare(b, 'de', { numeric: true, sensitivity: 'base' }));
+  const LIMIT = 500;
+  const entries: FolderEntry[] = names.slice(0, LIMIT).map((name) => {
+    const p = path.join(dir, name);
+    const git = fs.existsSync(path.join(p, '.git'));
+    return { name, path: p, git, branch: git ? readBranch(p) : null, project: projectAt(p) };
+  });
+  const parent = path.dirname(dir);
+  const git = fs.existsSync(path.join(dir, '.git'));
+  return {
+    status: 200,
+    body: {
+      path: dir,
+      name: path.basename(dir) || dir.replace(/\\$/, ''),
+      parent: parent === dir ? null : parent,
+      git,
+      branch: git ? readBranch(dir) : null,
+      project: projectAt(dir),
+      icon: !!projectIcon(dir),
+      entries,
+      truncated: names.length > LIMIT,
+    },
+  };
 }
 
 const server = http.createServer(async (req, res) => {
@@ -572,9 +659,22 @@ const server = http.createServer(async (req, res) => {
       return setTimeout(shutdown, 100);
     }
     if (url.pathname === '/api/state') return json(res, 200, { ...state(), isRemote: isRemote(req) });
-    if (url.pathname === '/api/fs/dirs') return json(res, 200, listDirs(url.searchParams.get('path') ?? ''));
+    if (url.pathname === '/api/fs/folder') {
+      const r = listFolder(url.searchParams.get('path') ?? '');
+      return json(res, r.status, r.body);
+    }
+    if (url.pathname === '/api/fs/roots') return json(res, 200, folderRoots());
+    // The icon file of a folder that is not a project yet (suggestions, folder browser).
+    if (url.pathname === '/api/fs/icon') {
+      const dir = absFolder(url.searchParams.get('path') ?? '');
+      return sendIcon(res, dir ? projectIcon(dir) : null);
+    }
     if (url.pathname === '/api/suggestions')
-      return json(res, 200, suggestions(data.projects.map((p) => p.path)));
+      return json(
+        res,
+        200,
+        suggestions(data.projects.map((p) => p.path)).map((s) => ({ ...s, branch: readBranch(s.path), icon: !!projectIcon(s.path) })),
+      );
 
     // /api/uploads – a file or picture from the chat box, stored where every Claude tab may read it
     if (url.pathname === '/api/uploads' && method === 'POST') {
@@ -709,7 +809,7 @@ const server = http.createServer(async (req, res) => {
         const name = String(body.name ?? '').trim() || src.split(/[/:]/).pop()!.replace(/\.git$/, '');
         if (!name || /[<>:"/\\|?*\x00-\x1f]/.test(name) || /^\.+$/.test(name)) return json(res, 400, { error: 'Ungültiger Ordnername.' });
         const target = path.join(parent, name);
-        if (fs.existsSync(target)) return json(res, 400, { error: `„${name}“ gibt es dort schon. Füg den Ordner unter „Vorhandener Ordner“ hinzu.` });
+        if (fs.existsSync(target)) return json(res, 400, { error: `„${name}“ gibt es dort schon. Wähl ihn in der Liste aus, um ihn hinzuzufügen.` });
         try {
           await new Promise<void>((resolve, reject) =>
             execFile(
@@ -740,7 +840,7 @@ const server = http.createServer(async (req, res) => {
         if (!body.parent || !fs.existsSync(parent) || !fs.statSync(parent).isDirectory())
           return json(res, 400, { error: 'Den Ort gibt es nicht.' });
         const target = path.join(parent, name);
-        if (fs.existsSync(target)) return json(res, 400, { error: `„${name}“ gibt es dort schon. Füg den Ordner unter „Vorhandener Ordner“ hinzu.` });
+        if (fs.existsSync(target)) return json(res, 400, { error: `„${name}“ gibt es dort schon. Wähl ihn in der Liste aus, um ihn hinzuzufügen.` });
         fs.mkdirSync(target);
         if (body.git) {
           try {

@@ -11,6 +11,8 @@ import type {
   FileDiff,
   PermissionMode,
   Suggestion,
+  FolderListing,
+  FolderRoot,
   TabView,
   NolaTask,
   NolaTaskDetail,
@@ -102,7 +104,8 @@ export const api = {
       projectId,
       open,
     }),
-  dirs: (path: string) => call<string[]>('GET', `/api/fs/dirs?path=${encodeURIComponent(path)}`),
+  folder: (path: string) => call<FolderListing>('GET', `/api/fs/folder?path=${encodeURIComponent(path)}`),
+  folderRoots: () => call<FolderRoot[]>('GET', '/api/fs/roots'),
   newTab: (projectId: string, kind: 'claude' | 'agy' | 'shell', resume?: string, prompt?: string, account?: string, model?: string | null, effort?: string | null) =>
     call<{ id: string }>('POST', '/api/tabs', { projectId, kind, resume, prompt, account, model: model ?? undefined, effort: effort ?? undefined }),
   continueWith: (id: string, c: { provider: string; model: string | null; account?: string | null; effort?: string | null }) =>

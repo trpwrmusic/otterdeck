@@ -255,6 +255,41 @@ export interface Suggestion {
   path: string;
   name: string;
   lastUsed: number;
+  /** Current git branch, when the folder is a git repository. */
+  branch?: string | null;
+  /** The folder has an icon file (served by /api/fs/icon). */
+  icon?: boolean;
+}
+
+/** One subfolder in the folder browser of "Projekt hinzufügen". */
+export interface FolderEntry {
+  name: string;
+  path: string;
+  git: boolean;
+  branch: string | null;
+  /** Id of the Otterdeck project in this folder, if there is one. */
+  project: string | null;
+}
+
+/** GET /api/fs/folder: a folder and its subfolders. */
+export interface FolderListing {
+  path: string;
+  name: string;
+  parent: string | null;
+  git: boolean;
+  branch: string | null;
+  project: string | null;
+  icon: boolean;
+  entries: FolderEntry[];
+  /** More subfolders than listed. */
+  truncated: boolean;
+}
+
+/** Quick places in the folder browser. */
+export interface FolderRoot {
+  kind: 'home' | 'desktop' | 'docs' | 'dev' | 'drive';
+  label: string;
+  path: string;
 }
 
 export interface Conversation {

@@ -1,7 +1,7 @@
 // Service worker: lets the browser install Otterdeck as an app, and keeps one small page on the
 // phone for when this Otterdeck can't be reached (laptop off): "Laptop ist offline – Zum Server".
 // Everything else is served live; nothing of the app itself is cached.
-const CACHE = 'otter-offline-v2';
+const CACHE = 'otter-offline-v3';
 const LINKS = '/__otter/links';
 
 self.addEventListener('install', (e) => {

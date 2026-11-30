@@ -1,0 +1,675 @@
+/*
+ * "Projekt hinzufügen": suggestions first, then a folder browser with a breadcrumb, quick places
+ * and one clear button for the folder you are in. Separation by spacing and brightness, no rules.
+ */
+
+.ap {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 6vh 28px 48px;
+}
+.ap-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 26px;
+}
+.ap-head h1 {
+  font-size: 24px;
+  margin: 0;
+}
+.ap-close {
+  width: 36px;
+  height: 36px;
+}
+.ap-section + .ap-section {
+  margin-top: 34px;
+}
+.ap-h2 {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  margin: 0 2px 12px;
+}
+
+/* ---------- suggestions ---------- */
+
+.ap-sugg-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.ap-sugg {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 13px 12px 13px 14px;
+  text-align: left;
+  background: #111112;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  transition: background 0.15s, border-color 0.15s, transform 0.15s var(--ease);
+}
+.ap-sugg:hover {
+  background: var(--hover);
+  border-color: var(--control);
+  transform: translateY(-1px);
+}
+.ap-sugg:active {
+  transform: scale(0.985);
+}
+.ap-sugg:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.ap-sugg .avatar {
+  color: var(--text);
+}
+.ap-sugg-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ap-sugg-name {
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ap-sugg-path {
+  font-size: 12.5px;
+  color: var(--faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ap-sugg-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--muted);
+  min-width: 0;
+}
+.ap-sugg-add {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  background: var(--active);
+  transition: background 0.15s, color 0.15s;
+}
+.ap-sugg:hover .ap-sugg-add {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.ap-skel {
+  height: 78px;
+  pointer-events: none;
+  animation: ap-pulse 1.2s ease-in-out infinite alternate;
+}
+@keyframes ap-pulse {
+  from {
+    opacity: 0.5;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.ap-more {
+  margin: 10px 2px 0;
+  font-size: 13px;
+  color: var(--muted);
+  padding: 4px 0;
+}
+.ap-more:hover {
+  color: var(--text);
+}
+.ap-branch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 160px;
+  font: 12px var(--code-font);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: none;
+}
+.ap-branch svg {
+  flex: none;
+  color: var(--faint);
+}
+
+/* ---------- folder browser ---------- */
+
+.ap-browser {
+  background: #111112;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px;
+}
+.ap-quick {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin: 0 -12px;
+  padding: 0 12px 10px;
+}
+.ap-quick::-webkit-scrollbar {
+  display: none;
+}
+.ap-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 12px 0 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--muted);
+  background: #19191b;
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s;
+}
+.ap-chip:hover {
+  background: var(--active);
+  color: var(--text);
+}
+.ap-chip.on {
+  background: var(--active);
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--control) inset;
+}
+.ap-chip svg {
+  color: var(--faint);
+}
+.ap-chip.on svg {
+  color: var(--text);
+}
+
+.ap-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+}
+.ap-bar .icon-btn {
+  flex: none;
+  width: 34px;
+  height: 34px;
+}
+.ap-bar .icon-btn:disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+.ap-crumbs {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
+}
+.ap-crumbs::-webkit-scrollbar {
+  display: none;
+}
+.ap-crumb-wrap {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+.ap-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 7px;
+  font-size: 14px;
+  color: var(--muted);
+  transition: background 0.15s, color 0.15s;
+}
+.ap-crumb:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.ap-crumb.on {
+  color: var(--text);
+  font-weight: 600;
+  cursor: default;
+}
+.ap-crumb.on:hover {
+  background: none;
+}
+.ap-crumb.on .ap-branch {
+  font-weight: 400;
+  margin-left: 4px;
+}
+.ap-crumb-sep {
+  flex: none;
+  color: var(--faint);
+  opacity: 0.7;
+}
+.ap-pathfield {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 3px 3px 12px;
+  gap: 4px;
+}
+.ap-pathfield input {
+  font: 14px var(--code-font);
+  padding: 5px 0;
+}
+.ap-filter {
+  margin: 8px 0 6px;
+  padding: 0 4px 0 12px;
+  height: 38px;
+  border-radius: 10px;
+  background: #0e0e0f;
+  border-color: var(--border);
+}
+.ap-filter input {
+  font-size: 14px;
+}
+.ap-filter:focus-within {
+  border-color: var(--control);
+  box-shadow: none;
+}
+.ap-filter-clear {
+  width: 28px !important;
+  height: 28px !important;
+}
+
+.ap-list {
+  max-height: min(44vh, 420px);
+  min-height: 120px;
+  overflow-y: auto;
+  margin: 4px -4px 0;
+  padding: 2px 4px;
+  outline: none;
+  transition: opacity 0.15s;
+}
+.ap-list.loading {
+  opacity: 0.55;
+}
+.ap-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 40px;
+  padding: 0 8px 0 10px;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: background 0.12s;
+}
+.ap-row:hover {
+  background: var(--hover);
+}
+.ap-row.hi {
+  background: var(--active);
+}
+.ap-row:active {
+  background: var(--active);
+}
+.ap-row-icon {
+  flex: none;
+  display: grid;
+  color: var(--faint);
+}
+.ap-row.git .ap-row-icon {
+  color: var(--text);
+}
+.ap-row-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 14.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ap-tag {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--muted);
+  background: var(--active);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.ap-row.hi .ap-tag {
+  background: #26262a;
+}
+.ap-row-add {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  box-shadow: 0 0 0 1px var(--control) inset;
+  transition: background 0.15s, color 0.15s;
+}
+.ap-row-add:hover {
+  background: var(--primary);
+  color: var(--on-primary);
+  box-shadow: none;
+}
+.ap-row-go {
+  flex: none;
+  color: var(--faint);
+  opacity: 0.6;
+}
+.ap-empty {
+  display: grid;
+  place-items: center;
+  padding: 30px 12px;
+  color: var(--faint);
+  font-size: 13.5px;
+  text-align: center;
+}
+
+.ap-error {
+  color: var(--danger);
+  font-size: 13px;
+  margin: 8px 4px 0;
+}
+.ap-path-error {
+  margin: 4px 4px 2px 42px;
+}
+
+/* The button stays in reach at the bottom while the page scrolls. */
+.ap-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin: 6px -12px -12px;
+  padding: 12px;
+  background: #111112;
+  border-radius: 0 0 14px 14px;
+}
+.ap-foot .ap-error {
+  margin: 0 4px 10px;
+}
+.ap-foot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ap-foot-alt {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+}
+.ap-main {
+  min-width: 0;
+  max-width: 340px;
+}
+.ap-main-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ap-compose {
+  margin-top: 12px;
+  padding: 14px 4px 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  animation: rise 0.2s var(--ease);
+}
+.ap-compose-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.ap-compose-title b {
+  color: var(--text);
+  font-weight: 600;
+}
+.ap-compose-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-width: 0;
+}
+.ap-target {
+  min-width: 0;
+  max-width: 100%;
+  font: 12.5px var(--code-font);
+  color: var(--faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  direction: ltr;
+}
+.ap-check {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.ap-check input {
+  accent-color: var(--positive);
+  width: 16px;
+  height: 16px;
+}
+.ap-compose .ap-error {
+  margin: 0 2px;
+}
+.ap-compose-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* ---------- phone: one full-height page, cards with soft shadows, 44px targets ---------- */
+
+@media (max-width: 760px) {
+  .app.phone .ap {
+    padding: 14px var(--m-gutter) 0;
+  }
+  .app.phone .ap-head {
+    margin-bottom: 20px;
+  }
+  .app.phone .ap-head h1 {
+    font-size: 30px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .app.phone .ap-close {
+    width: 44px;
+    height: 44px;
+    margin-right: -8px;
+  }
+  .app.phone .ap-section + .ap-section {
+    margin-top: 28px;
+  }
+  .app.phone .ap-h2 {
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--text);
+    margin: 0 0 12px;
+  }
+  .app.phone .ap-sugg-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .app.phone .ap-sugg {
+    background: var(--m-card);
+    border: 0;
+    border-radius: 18px;
+    box-shadow: var(--m-shadow);
+    padding: 14px 14px 14px 16px;
+  }
+  .app.phone .ap-sugg:hover {
+    transform: none;
+  }
+  .app.phone .ap-sugg:active {
+    background: var(--m-card-press);
+  }
+  .app.phone .ap-sugg-add {
+    width: 40px;
+    height: 40px;
+  }
+  .app.phone .ap-more {
+    min-height: 44px;
+    margin-top: 2px;
+  }
+
+  .app.phone .ap-browser {
+    background: var(--m-card);
+    border: 0;
+    border-radius: 18px;
+    box-shadow: var(--m-shadow);
+    padding: 12px 12px 0;
+    margin-bottom: 24px;
+  }
+  .app.phone .ap-quick {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin: 0 -12px;
+    padding: 0 12px 10px;
+  }
+  .app.phone .ap-quick::-webkit-scrollbar {
+    display: none;
+  }
+  .app.phone .ap-chip {
+    height: 36px;
+    font-size: 14px;
+    flex: none;
+    background: #1f1f23;
+  }
+  .app.phone .ap-chip.on {
+    background: #2a2a2f;
+  }
+  .app.phone .ap-bar .icon-btn {
+    width: 44px;
+    height: 44px;
+  }
+  .app.phone .ap-bar {
+    margin: 0 -6px;
+  }
+  .app.phone .ap-crumb {
+    height: 40px;
+    font-size: 15px;
+    padding: 0 6px;
+  }
+  .app.phone .ap-pathfield input,
+  .app.phone .ap-filter input,
+  .app.phone .ap-compose input:not([type='checkbox']) {
+    font-size: 16px; /* no zoom on focus */
+  }
+  .app.phone .ap-filter {
+    height: 44px;
+    background: #121215;
+    border-color: transparent;
+  }
+  .app.phone .ap-list {
+    max-height: none;
+    overflow: visible;
+    margin: 4px -6px 0;
+    padding: 0;
+  }
+  .app.phone .ap-row {
+    height: 52px;
+    gap: 14px;
+    padding: 0 6px 0 10px;
+    border-radius: 12px;
+  }
+  .app.phone .ap-row:hover {
+    background: none;
+  }
+  .app.phone .ap-row:active,
+  .app.phone .ap-row.hi {
+    background: var(--m-card-press);
+  }
+  .app.phone .ap-row-name {
+    font-size: 16px;
+  }
+  .app.phone .ap-row-add {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+  }
+  .app.phone .ap-path-error {
+    margin-left: 46px;
+  }
+
+  /* The button stays in reach at the bottom while the list scrolls. */
+  .app.phone .ap-foot {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    margin: 6px -12px 0;
+    padding: 12px 12px calc(12px + env(safe-area-inset-bottom));
+    background: var(--m-card);
+    border-radius: 0 0 18px 18px;
+  }
+  .app.phone .ap-foot-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .app.phone .ap-foot-alt {
+    gap: 8px;
+  }
+  .app.phone .ap-foot-alt .btn {
+    flex: 1;
+    height: 44px;
+    background: #1f1f23;
+    border-color: transparent;
+    color: var(--text);
+    border-radius: 12px;
+  }
+  .app.phone .ap-main {
+    max-width: none;
+    width: 100%;
+    height: 50px;
+    border-radius: 999px;
+    font-size: 16px;
+    font-weight: 600;
+  }
+  .app.phone .ap-compose {
+    padding: 14px 0 14px;
+  }
+  .app.phone .ap-compose .field {
+    min-height: 48px;
+  }
+  .app.phone .ap-compose-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .app.phone .ap-check {
+    min-height: 32px;
+  }
+  .app.phone .ap-compose-actions .btn {
+    flex: 1;
+    height: 48px;
+    border-radius: 999px;
+  }
+}

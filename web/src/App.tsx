@@ -4,6 +4,7 @@ import type { AppState, Chat, TabView } from '../../shared/types';
 import { api, useAppState, usePersisted } from './api';
 import { AddProject } from './AddProject';
 import { ChatsPage } from './ChatsPage';
+import { Connecting } from './Connecting';
 import { CommandPalette, type Command } from './CommandPalette';
 import { ProjectPane } from './ProjectPane';
 import { SettingsPage } from './SettingsPage';
@@ -333,6 +334,7 @@ export function App() {
       <div className="boot">
         <img src="/icon.svg" alt="" />
         {!connected && <p>Otterdeck startet …</p>}
+        {phone && <Connecting connected={connected} phone />}
       </div>
     );
 
@@ -419,6 +421,7 @@ export function App() {
         <AddProject
           sep={state.sep}
           home={state.home}
+          onClose={phone ? () => goSection('home') : project ? () => setAdding(false) : undefined}
           onAdded={(id) => {
             justAdded.current = { id, at: Date.now() };
             setAdding(false);
@@ -489,16 +492,7 @@ export function App() {
           </button>
         </div>
       )}
-      {!connected && (
-        <div className="offline">
-          <span>{state?.serverMode ? 'Server nicht erreichbar.' : 'Laptop nicht erreichbar.'} Neuer Versuch läuft …</span>
-          {otherUrl && (
-            <a className="offline-go" href={otherUrl}>
-              {state?.serverMode ? 'Zum Laptop' : 'Zum Server'}
-            </a>
-          )}
-        </div>
-      )}
+      <Connecting connected={connected} phone={phone} serverMode={state.serverMode} otherUrl={otherUrl} />
     </div>
   );
 }
