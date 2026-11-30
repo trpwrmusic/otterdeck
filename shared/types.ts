@@ -353,6 +353,8 @@ export interface ToolResult {
   text: string;
   error: boolean;
   images: number;
+  /** The tool call's id when the result holds images (they load from /api/tabs/:id/tool-image). */
+  ref?: string;
 }
 
 /** A subagent Claude started (Agent/Task tool): what it does right now, read from its own transcript. */
@@ -367,6 +369,8 @@ export interface AgentRun {
   total: number;
   /** Its latest words (short), e.g. what it says it is doing. */
   said: string | null;
+  /** When its transcript last changed (ms), so a finished one can tell how long it ran. */
+  lastAt?: number;
 }
 
 /** One thing in the chat, built from Claude's transcript. Same id = same thing (updates replace it). */

@@ -71,6 +71,7 @@ const CHAT_NOTE = [
   'Wenn du eine E-Mail oder eine andere Nachricht vorbereitest, die der Nutzer kopieren und selbst abschicken soll (Mail, Antwortentwurf, Chat- oder Kundennachricht),',
   'gib genau diesen Text als Codeblock mit der Sprache mail aus: optional als erste Zeilen "Betreff: …" und "An: …", dann eine Leerzeile, dann der Text ohne Einrückung.',
   'Nichts anderes kommt in diesen Block; Erklärungen davor oder danach als normaler Text.',
+  'Bilder kannst du im Chat zeigen: als Markdown-Bild mit absolutem lokalem Pfad, z. B. ![Beschreibung](C:/Pfad/zum/bild.png) (Bild im Projektordner oder im Temp-/Scratchpad-Ordner).',
 ].join(' ');
 
 // Variables a parent Claude Code session sets (when Otterdeck itself was started from one);
@@ -263,7 +264,11 @@ class Tab {
     return data.projects.find((p) => p.id === this.rec.projectId);
   }
 
+  /** The status apart from dialogs: what Claude was doing when one came up, and goes back to after it. */
+  private beforeDialog: TabStatus = 'dormant';
+
   setStatus(s: TabStatus) {
+    if (s !== 'waiting') this.beforeDialog = s;
     if (this.status === s) return;
     this.status = s;
     this.changedAt = Date.now();
@@ -326,7 +331,8 @@ class Tab {
           if (token) env.CLAUDE_CODE_OAUTH_TOKEN = token;
         } catch {}
       }
-      args = ['--settings', HOOK_SETTINGS, '--add-dir', UPLOAD_DIR, '--append-system-prompt', CHAT_NOTE];
+      // The uploads folder comes through HOOK_SETTINGS (permissions.additionalDirectories), see hooks.ts.
+      args = ['--settings', HOOK_SETTINGS, '--append-system-prompt', CHAT_NOTE];
       // Extra arguments from the settings; for tests e.g. OTTER_CLAUDE_ARGS="--permission-mode default".
       const extra = settings().claudeArgs;
       if (extra) args.push(...extra.split(/\s+/).filter(Boolean));
@@ -648,7 +654,10 @@ class Tab {
         this.setStatus('waiting');
       } else if (this.status === 'waiting') {
         this.question = null;
-        this.setStatus('working');
+        // A permission in the middle of a turn: Claude carries on. A dialog at start or between turns
+        // (folder trust, "Resume from summary?", /model) leaves it waiting for your next message.
+        const before = this.beforeDialog;
+        this.setStatus(before === 'working' ? 'working' : before === 'done' ? 'done' : 'ready');
       }
       changed();
     }, 120);

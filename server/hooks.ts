@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { DATA_DIR, HOOK_SCRIPT, NODE_BIN, STATUS_SCRIPT, slash } from './config.ts';
+import { DATA_DIR, HOOK_SCRIPT, NODE_BIN, STATUS_SCRIPT, UPLOAD_DIR, slash } from './config.ts';
 
 /** Hook events Otterdeck listens to. Passed to Claude with --settings, so your own settings stay untouched. */
 const EVENTS = [
@@ -28,7 +28,11 @@ export function writeHookSettings() {
   }
   // The status line carries the plan's usage limits, which Otterdeck shows per account.
   const statusLine = { type: 'command', command: `"${slash(NODE_BIN)}" "${slash(STATUS_SCRIPT)}"`, padding: 0 };
-  fs.writeFileSync(HOOK_SETTINGS, JSON.stringify({ hooks, statusLine }, null, 2));
+  // The uploads folder (files and pictures from the chat box) is a working directory of every tab.
+  // Given here instead of --add-dir: Claude Code asks "Adding a new directory … Yes, add it" for an
+  // --add-dir folder on every start (the answer only holds for that session), not for one in settings.
+  const permissions = { additionalDirectories: [slash(UPLOAD_DIR)] };
+  fs.writeFileSync(HOOK_SETTINGS, JSON.stringify({ hooks, statusLine, permissions }, null, 2));
 }
 
 const base = (p: unknown) => (typeof p === 'string' ? path.basename(p) : '');

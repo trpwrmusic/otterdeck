@@ -1,7 +1,7 @@
 // "Chat mit anderem Anbieter fortsetzen": when one subscription hits its limit (or you just want a
 // different model), the conversation goes on in a new tab with another provider. The old chat is
 // written as readable Markdown into the upload folder, which every Claude and agy tab may read
-// (--add-dir), and the new session starts with its path and the instruction to pick up from there.
+// (see UPLOAD_DIR), and the new session starts with its path and the instruction to pick up from there.
 
 import fs from 'node:fs';
 import path from 'node:path';

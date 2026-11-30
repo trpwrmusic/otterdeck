@@ -3,8 +3,10 @@ import { ArrowUp, Brain, CheckCheck, ChevronRight, Clock, Sparkles, FileText, Im
 import type { ChatItem, ChatServerMsg, TabView } from '../../../shared/types';
 import { api, chatUrl, usePersisted } from '../api';
 import { handleCopyClick, renderMarkdown } from './markdown';
+import { ChatTab, useImageViewer } from './ImageViewer';
 import { ShellCard } from './ShellCard';
 import { AgentCard, EditCard, isEdit, StepRow, TodoCard } from './ToolCard';
+import { AgentTray } from './AgentTray';
 import { LoginCard, PromptCard } from './PromptCard';
 import { formatSize, ModeMenu, type Attachment } from './Composer';
 import { ComposerSheet, ModelMenu } from '../ModelPicker';
@@ -125,6 +127,7 @@ export function ChatView({ tab, onShowTerminal }: Props) {
   /** Sent but not yet in the transcript; shown right away. */
   const [pending, setPending] = useState<string[]>([]);
   const scroller = useRef<HTMLDivElement>(null);
+  const imageViewer = useImageViewer(scroller);
   const stick = useRef(true);
   const input = useRef<HTMLTextAreaElement>(null);
   const [commands, setCommands] = useState<{ name: string; description: string; source: string }[]>([]);
@@ -339,6 +342,7 @@ export function ChatView({ tab, onShowTerminal }: Props) {
         }}
       >
         <div className="chat-inner">
+          <ChatTab.Provider value={tab.id}>
           {truncated && <div className="chat-note">Frühere Teile dieses Gesprächs stehen im Terminal.</div>}
           {loaded && !items.length && !pending.length && (
             <div className="chat-empty">{tab.status === 'starting' ? 'Claude startet …' : 'Schreib Claude, was zu tun ist.'}</div>
@@ -420,7 +424,9 @@ export function ChatView({ tab, onShowTerminal }: Props) {
                 </div>
               </div>
             ))}
+          </ChatTab.Provider>
         </div>
+        {imageViewer}
       </div>
 
       <div className="composer-wrap">
@@ -443,6 +449,7 @@ export function ChatView({ tab, onShowTerminal }: Props) {
             ))}
           </div>
         )}
+        <AgentTray key={tab.id} items={items} running={running} busy={running || tab.status === 'waiting'} />
         <div className={`composer${shellMode ? ' shell-mode' : ''}`}>
           {files.length > 0 && (
             <div className="attachments">

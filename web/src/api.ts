@@ -115,6 +115,10 @@ export const api = {
     call<{ name: string; description: string; source: string }[]>('GET', `/api/projects/${projectId}/commands?tab=${tabId}`),
   typeToTab: (id: string, text: string) => call('POST', `/api/tabs/${id}/type`, { text }),
   uploadUrl: (path: string) => '/api/uploads/file?path=' + encodeURIComponent(path),
+  /** A local picture Claude shows (server allows only images in projects, uploads and temp). */
+  imageUrl: (path: string) => '/api/files/image?path=' + encodeURIComponent(path),
+  /** The n-th image in a tool result of this tab's conversation. */
+  toolImageUrl: (tabId: string, ref: string, n: number) => `/api/tabs/${tabId}/tool-image?use=${encodeURIComponent(ref)}&n=${n}`,
   setMode: (id: string, mode: PermissionMode) => call('POST', '/api/tabs/' + id + '/mode', { mode }),
   /** Uploads a file or picture from the chat box; the server keeps it where Claude may read it. */
   upload: async (file: File) => {

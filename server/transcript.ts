@@ -55,7 +55,7 @@ function resultOf(block: any): ToolResult {
       if (b.type === 'text') text += (text ? '\n' : '') + b.text;
       else if (b.type === 'image') images++;
     }
-  return { text: clip(text, MAX_RESULT), error: !!block.is_error, images };
+  return { text: clip(text, MAX_RESULT), error: !!block.is_error, images, ...(images && typeof block.tool_use_id === 'string' ? { ref: block.tool_use_id } : {}) };
 }
 
 /** What a user entry says, or null when it's tool output / bookkeeping. */
@@ -270,7 +270,7 @@ export class TranscriptTail {
     const itemId = this.toolIndex.get(toolUseId);
     const it = itemId ? this.items.get(itemId) : null;
     if (!a || !it || it.k !== 'tool') return null;
-    return this.put({ ...it, agent: { type: a.type, description: a.description, done: a.done, steps: a.steps.map((s) => ({ ...s })), total: a.total, said: a.said } });
+    return this.put({ ...it, agent: { type: a.type, description: a.description, done: a.done, steps: a.steps.map((s) => ({ ...s })), total: a.total, said: a.said, lastAt: a.mtime || undefined } });
   }
 
   private read(skipFirstLine: boolean): ChatItem[] {

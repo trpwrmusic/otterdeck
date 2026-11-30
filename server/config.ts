@@ -11,7 +11,7 @@ export const DEV = process.env.OTTER_DEV === '1';
 export const DEV_WEB_PORT = 5173;
 
 export const ROOT = path.resolve(import.meta.dirname, '..');
-export const WEB_DIST = path.join(ROOT, 'dist', 'web');
+export const WEB_DIST = process.env.OTTER_WEB_DIST ? path.resolve(process.env.OTTER_WEB_DIST) : path.join(ROOT, 'dist', 'web');
 export const HOOK_SCRIPT = path.join(ROOT, 'hook', 'otter-hook.mjs');
 export const STATUS_SCRIPT = path.join(ROOT, 'hook', 'otter-status.mjs');
 
@@ -31,7 +31,7 @@ export const PORT = SETTINGS.port || 4747;
 /** Shared secret for the hook endpoint. New on every start; only our own tabs know it. */
 export const HOOK_TOKEN = crypto.randomBytes(24).toString('hex');
 
-/** Files and pictures you add in the chat; every Claude tab may read this folder (--add-dir). */
+/** Files and pictures you add in the chat; every tab may read this folder (Claude: permissions.additionalDirectories in hooks.ts, agy: --add-dir). */
 export const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 /** Icons picked for projects and groups (file name stored in state.json). */

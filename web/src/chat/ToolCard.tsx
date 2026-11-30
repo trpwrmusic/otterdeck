@@ -18,13 +18,14 @@ import type { ChatItem } from '../../../shared/types';
 import { highlightLine, languageFor } from '../highlight';
 import { lineDiff, withContext } from './lineDiff';
 import { renderMarkdown } from './markdown';
+import { ToolImages } from './ImageViewer';
 
 type Tool = Extract<ChatItem, { k: 'tool' }>;
 
 const EDITS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit']);
 export const isEdit = (t: Tool) => EDITS.has(t.name);
 
-function iconFor(name: string) {
+export function iconFor(name: string) {
   if (name === 'Bash' || name === 'PowerShell') return SquareTerminal;
   if (name === 'Read' || name === 'NotebookRead') return FileSearch;
   if (name === 'Grep' || name === 'Glob') return Search;
@@ -129,10 +130,16 @@ export function StepRow({ tool, running }: { tool: Tool; running: boolean }) {
           {tool.result &&
             (agent ? (
               <div className="md" dangerouslySetInnerHTML={{ __html: renderMarkdown(tool.result.text) }} />
-            ) : tool.result.text ? (
-              <pre className="tool-out">{tool.result.text}</pre>
-            ) : tool.result.images ? (
-              <div className="tool-note">{tool.result.images === 1 ? 'Ein Bild' : `${tool.result.images} Bilder`}</div>
+            ) : tool.result.text || tool.result.images ? (
+              <>
+                {tool.result.text && <pre className="tool-out">{tool.result.text}</pre>}
+                {tool.result.images > 0 &&
+                  (tool.result.ref ? (
+                    <ToolImages refId={tool.result.ref} count={tool.result.images} />
+                  ) : (
+                    <div className="tool-note">{tool.result.images === 1 ? 'Ein Bild' : `${tool.result.images} Bilder`}</div>
+                  ))}
+              </>
             ) : (
               <div className="tool-note">Keine Ausgabe</div>
             ))}
@@ -158,7 +165,7 @@ export function AgentCard({ tool, running }: { tool: Tool; running: boolean }) {
   // A background agent's call answers right away ("launched"); its real answer comes later.
   const answer = tool.result && !/^Async agent launched/i.test(tool.result.text) ? tool.result : null;
   return (
-    <div className={`agent-card${live ? ' live' : ''}${tool.result?.error ? ' error' : ''}${open ? ' open' : ''}`}>
+    <div data-agent={tool.id} className={`agent-card${live ? ' live' : ''}${tool.result?.error ? ' error' : ''}${open ? ' open' : ''}`}>
       <button className="agent-head" onClick={() => setOpen(!open)}>
         {live ? <span className="mark working" style={{ width: 14, height: 14 }} /> : <Bot size={15} />}
         <span className="agent-title">{description}</span>

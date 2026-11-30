@@ -1,0 +1,77 @@
+/* Pictures in the chat (ImageViewer.tsx): same look as your attachments, a bit larger. */
+.chat-img {
+  display: block;
+  max-width: min(100%, 420px);
+  max-height: 300px;
+  margin: 6px 0;
+  border-radius: var(--radius-control);
+  background: var(--ground);
+  object-fit: contain;
+  cursor: zoom-in;
+}
+.md p > .chat-img:only-child {
+  margin: 2px 0;
+}
+.chat-img.failed {
+  display: none;
+}
+.chat-img-missing {
+  display: inline-flex;
+  padding: 3px 9px;
+  border-radius: var(--radius-control);
+  background: var(--ground);
+  font-size: 12px;
+  color: var(--muted);
+}
+.bubble-file img {
+  cursor: zoom-in;
+}
+
+.tool-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tool-images .chat-img {
+  max-width: min(100%, 260px);
+  max-height: 180px;
+  margin: 0;
+}
+
+.img-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.86);
+  cursor: zoom-out;
+  animation: fade-in 0.12s var(--ease);
+}
+.img-viewer img {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: var(--radius-control);
+  background: var(--ground);
+  box-shadow: var(--shadow-float);
+  cursor: default;
+}
+.img-viewer-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--text);
+  cursor: pointer;
+}
+.img-viewer-close:hover {
+  background: rgba(255, 255, 255, 0.2);
+}

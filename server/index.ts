@@ -15,6 +15,7 @@ import { FOUND_NOLA, NOLA_AVAILABLE, projectFor, claudePrompt, moveTask, project
 import { FOUND_TAILSCALE, isRemote, refreshRemote, remoteAllowed, remoteView, setRemote, trackDevice } from './remote.ts';
 import { allChats, attachChat, conversations, lastChatAt, listAccounts, slashCommands, suggestions } from './claudeData.ts';
 import { changes, fileDiff, listDir, readFile, safeJoin } from './git.ts';
+import { imageHeaders, localImage, TEMP_DIR, toolImage } from './images.ts';
 import { writeHookSettings } from './hooks.ts';
 import { shareMemory } from './memory.ts';
 import { data, flush, newId, samePath, save } from './store.ts';
@@ -615,6 +616,16 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': type, 'cache-control': 'max-age=3600' });
       return fs.createReadStream(abs).pipe(res);
     }
+    // /api/files/image?path=… – a picture Claude shows in its answer. Only image files, and only
+    // inside a project folder (not the home folder of "Freie Chats"), the upload folder or the temp
+    // folder (Claude's scratchpads).
+    if (url.pathname === '/api/files/image' && method === 'GET') {
+      const roots = [...data.projects.filter((p) => !p.free).map((p) => p.path), UPLOAD_DIR, TEMP_DIR];
+      const img = localImage(url.searchParams.get('path') ?? '', roots);
+      if (!img) return json(res, 404, { error: 'not found' });
+      res.writeHead(200, imageHeaders(img.type));
+      return fs.createReadStream(img.file).pipe(res);
+    }
 
     // /api/chats – every recent chat; attach = copy one into a project (and optionally open it)
     if (url.pathname === '/api/chats' && method === 'GET') return json(res, 200, allChats(data.projects));
@@ -852,6 +863,14 @@ const server = http.createServer(async (req, res) => {
     if (parts[1] === 'tabs' && parts[2]) {
       const id = parts[2];
       if (!tabs.has(id)) return json(res, 404, { error: 'not found' });
+      // An image from a tool result of this tab's conversation (only what is in its transcript).
+      if (parts[3] === 'tool-image' && method === 'GET') {
+        const file = tabs.get(id)!.transcriptFile();
+        const img = file ? toolImage(file, url.searchParams.get('use') ?? '', Number(url.searchParams.get('n')) || 0) : null;
+        if (!img) return json(res, 404, { error: 'not found' });
+        res.writeHead(200, imageHeaders(img.type));
+        return res.end(img.data);
+      }
       // Chat mit anderem Anbieter fortsetzen (continue.ts)
       if (parts[3] === 'continue' && method === 'POST') {
         const body = await readBody(req);

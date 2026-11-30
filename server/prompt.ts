@@ -186,7 +186,11 @@ export function parsePrompt(screen: string[]): PromptView | null {
 
 export function promptSummary(p: PromptView): string {
   if (p.kind === 'question') return p.question;
-  const cmd = p.detail?.split('\n').at(-1);
+  // The last detail line, but not a trailing link line such as "Security guide".
+  const cmd = p.detail
+    ?.split('\n')
+    .filter((l) => l.trim() && !/^(security guide|learn more|docs?)\b/i.test(l.trim()))
+    .at(-1);
   return cmd ? `Möchte: ${cmd}` : p.question;
 }
 
