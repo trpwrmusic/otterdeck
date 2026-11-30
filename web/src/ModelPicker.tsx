@@ -71,9 +71,9 @@ function variantFor(row: Row, effort: string) {
 
 /** One honest line per model family; everything else keeps the hint it came with (or none). */
 const FAMILY: [RegExp, string][] = [
-  [/\b(fable|mythos)\b/i, 'Am stärksten, für die schwersten Aufgaben'],
-  [/\bopus\b/i, 'Sehr stark und vielseitig'],
-  [/\bsonnet\b/i, 'Ausgewogen zwischen Tempo und Können'],
+  [/\b(fable|mythos)\b/i, 'Am stärksten, für schwere Aufgaben'],
+  [/\bopus\b/i, 'Stark und vielseitig'],
+  [/\bsonnet\b/i, 'Ausgewogen und zügig'],
   [/\bhaiku\b/i, 'Am schnellsten und günstigsten'],
   [/\bflash\b/i, 'Schnell'],
 ];
@@ -94,8 +94,11 @@ function EffortSlider({
   onReset,
   disabled,
   note,
+  fallback,
 }: {
   value: string | null;
+  /** The level "Standard" stands for (the account's saved effortLevel), shown on the track when value is null. */
+  fallback?: string | null;
   levels: string[];
   supported?: string[];
   onChange: (level: string) => void | Promise<unknown>;
@@ -120,7 +123,8 @@ function EffortSlider({
     return best;
   };
   const shown = pending ?? value;
-  const shownIdx = shown ? levels.indexOf(shown) : -1;
+  const std = shown === null && fallback && levels.includes(fallback) ? fallback : null;
+  const shownIdx = shown ? levels.indexOf(shown) : std ? levels.indexOf(std) : -1;
   const liveIdx = drag !== null ? nearest(drag) : shownIdx;
   const live = liveIdx >= 0 ? levels[liveIdx] : null;
   const pos = drag ?? (shownIdx >= 0 ? at(shownIdx) : null);
@@ -161,15 +165,15 @@ function EffortSlider({
   };
 
   return (
-    <div className={`effort-picker${disabled ? ' off' : ''}`}>
+    <div className={`effort-picker${disabled ? ' off' : ''}${std && drag === null ? ' std' : ''}`}>
       <div className="effort-head">
         <span className="effort-title">Denktiefe</span>
         {onReset ? (
           <button className={`effort-std${shown === null ? ' on' : ''}`} disabled={disabled} onClick={() => (setPending(null), onReset())} aria-pressed={shown === null}>
-            Standard
+            {std ? `Standard · ${EFFORT_LABEL[std]}` : 'Standard'}
           </button>
         ) : (
-          shown === null && <span className="effort-now">Standard</span>
+          shown === null && <span className="effort-now">{std ? `Standard · ${EFFORT_LABEL[std]}` : 'Standard'}</span>
         )}
       </div>
       <div
@@ -205,7 +209,7 @@ function EffortSlider({
           aria-valuemin={0}
           aria-valuemax={n - 1}
           aria-valuenow={liveIdx >= 0 ? liveIdx : undefined}
-          aria-valuetext={live ? EFFORT_LABEL[live] : 'Standard, Einstellung des Kontos'}
+          aria-valuetext={std && drag === null ? `Standard, ${EFFORT_LABEL[std]}` : live ? EFFORT_LABEL[live] : 'Standard, Einstellung des Kontos'}
           aria-disabled={disabled || undefined}
           onKeyDown={onKey}
         >
@@ -228,7 +232,14 @@ function EffortSlider({
           ))}
         </div>
       </div>
-      <div className="effort-line">{note ?? (live ? EFFORT_LINE[live] : 'Gilt wie im Konto eingestellt. Wähl eine Stufe, um sie festzulegen.')}</div>
+      <div className="effort-line">
+        {note ??
+          (std && drag === null
+            ? `${EFFORT_LINE[std]} Im Konto eingestellt; eine andere Stufe gilt nur für diesen Chat.`
+            : live
+              ? EFFORT_LINE[live]
+              : 'Gilt wie im Konto eingestellt. Wähl eine Stufe, um sie festzulegen.')}
+      </div>
     </div>
   );
 }
@@ -280,7 +291,9 @@ function ModelList({
   onPick,
   claudeEffort,
   onClaudeEffort,
+  effortDefault,
 }: {
+  effortDefault?: string | null;
   provider: Provider;
   models: Record<Provider, ModelChoice[]> | null;
   current: NewChatChoice | null;
@@ -296,7 +309,7 @@ function ModelList({
   return (
     <div className="picker">
       {provider === 'claude' ? (
-        <EffortSlider value={claudeEffort} levels={CLAUDE_EFFORTS} onChange={(e) => onClaudeEffort(e)} onReset={() => onClaudeEffort(null)} />
+        <EffortSlider value={claudeEffort} fallback={effortDefault} levels={CLAUDE_EFFORTS} onChange={(e) => onClaudeEffort(e)} onReset={() => onClaudeEffort(null)} />
       ) : (
         agyLevels.length > 1 && <EffortSlider value={agyLevels.includes(agyEffort) ? agyEffort : null} levels={agyLevels} onChange={(e) => setAgyEffort(e)} />
       )}
@@ -358,7 +371,7 @@ export interface ProviderOption {
 
 export function providerOptions(accounts: AccountView[], agy: boolean): ProviderOption[] {
   return [
-    ...(accounts.length ? accounts : [{ dir: '', label: 'Standard', email: null, isDefault: true }]).map((a) => ({
+    ...(accounts.length ? accounts : [{ dir: '', label: 'Standard', email: null, isDefault: true, effort: null }]).map((a) => ({
       provider: 'claude' as const,
       // The account is always named, so "Claude · Standard" doesn't fall back to the project's account.
       account: a.dir || null,
@@ -440,6 +453,7 @@ export function ProviderDialog({
                 onPick={(next) => onPick({ ...next, account: step.account })}
                 claudeEffort={claudeEffort}
                 onClaudeEffort={setClaudeEffort}
+                effortDefault={(accounts.find((a) => a.dir === step.account) ?? accounts.find((a) => a.isDefault))?.effort ?? null}
               />
             </div>
           </>
@@ -571,6 +585,7 @@ export function ModelSwitchList({ tab, onDone }: { tab: TabView; onDone?: () => 
       {provider === 'claude' ? (
         <EffortSlider
           value={tab.effort}
+          fallback={tab.effortDefault}
           levels={CLAUDE_EFFORTS}
           disabled={busy}
           onChange={(e) => {
@@ -619,7 +634,8 @@ function tabLabels(tab: TabView, models: Record<Provider, ModelChoice[]> | null)
     const e = effortOf(label);
     return { model: label.replace(EFFORT_SUFFIX, ''), effort: e ? EFFORT_LABEL[e] ?? e : null };
   }
-  return { model: label, effort: tab.effort ? EFFORT_LABEL[tab.effort] ?? tab.effort : null };
+  const effort = tab.effort ?? tab.effortDefault;
+  return { model: label, effort: effort ? EFFORT_LABEL[effort] ?? effort : null };
 }
 
 /** In the chat box next to the mode: model and Denktiefe of this session, and switching them. */

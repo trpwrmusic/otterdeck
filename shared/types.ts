@@ -80,6 +80,8 @@ export interface TabView {
   modelId: string | null;
   /** Claude's thinking effort set from Otterdeck (null = the account's setting). */
   effort: string | null;
+  /** The account's saved effortLevel, shown as "Standard" when the chat has none of its own. */
+  effortDefault: string | null;
   /** The prompt that started the current or last turn. */
   lastPrompt: string | null;
   /** Claude's last reply, shortened. */
@@ -197,6 +199,8 @@ export interface AccountView {
   label: string;
   email: string | null;
   isDefault: boolean;
+  /** effortLevel saved in the account's settings.json (what a chat without its own level uses). */
+  effort: string | null;
 }
 
 /** The laptop as the server sees it: online or not, and its projects with their state. */

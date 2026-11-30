@@ -58,6 +58,27 @@ function accountEmail(dir: string): string | null {
   return null;
 }
 
+/** The effortLevel saved in an account's settings.json (by /effort or by hand), read again only when the file changed. */
+const effortCache = new Map<string, { mtime: number; level: string | null }>();
+export function accountEffort(dir: string): string | null {
+  const file = path.join(dir, 'settings.json');
+  let mtime = 0;
+  try {
+    mtime = fs.statSync(file).mtimeMs;
+  } catch {
+    return null;
+  }
+  const hit = effortCache.get(file);
+  if (hit && hit.mtime === mtime) return hit.level;
+  let level: string | null = null;
+  try {
+    const v = JSON.parse(fs.readFileSync(file, 'utf8')).effortLevel;
+    if (typeof v === 'string' && /^(low|medium|high|xhigh|max)$/.test(v)) level = v;
+  } catch {}
+  effortCache.set(file, { mtime, level });
+  return level;
+}
+
 export function listAccounts(): AccountView[] {
   const dirs = new Set<string>([path.resolve(DEFAULT_CLAUDE_DIR)]);
   for (const e of fs.readdirSync(HOME, { withFileTypes: true })) {
@@ -74,6 +95,7 @@ export function listAccounts(): AccountView[] {
       label: label.charAt(0).toUpperCase() + label.slice(1),
       email: accountEmail(dir),
       isDefault: path.resolve(dir) === path.resolve(DEFAULT_CLAUDE_DIR),
+      effort: accountEffort(dir),
     };
   });
 }

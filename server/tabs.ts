@@ -48,7 +48,7 @@ const pty: typeof Pty = await import('node-pty')
   });
 import { HOOK_SETTINGS, describePermission, describeTool, shorten } from './hooks.ts';
 import { AGY_BIN, AgyTranscriptTail, agyBusy, agyModeFlag, agyTranscript, agyModelLabel, agyTitle, describeAgyTool, lastConversationFor, parseAgyMode } from './agy.ts';
-import { encodeProjectDir } from './claudeData.ts';
+import { accountEffort, encodeProjectDir } from './claudeData.ts';
 import { shareMemory } from './memory.ts';
 import { settings } from './settings.ts';
 import { TranscriptTail } from './transcript.ts';
@@ -290,6 +290,7 @@ class Tab {
       model: this.agent ? this.modelLabel : null,
       modelId: this.rec.model ?? null,
       effort: this.rec.kind === 'claude' ? this.rec.effort ?? null : null,
+      effortDefault: this.rec.kind === 'claude' ? accountEffort(this.rec.account ?? this.project?.account ?? DEFAULT_CLAUDE_DIR) : null,
       lastPrompt: this.lastPrompt,
       lastMessage: this.lastMessage,
       unseen: this.unseen,
