@@ -563,10 +563,16 @@
   text-overflow: ellipsis;
 }
 /* the pickers sit on the left now: their menus open up and to the right */
-.composer-bar .mode-menu,
-.composer-bar .model-menu.up {
+.composer-bar .mode-menu {
   left: 0;
   right: auto;
+}
+.mode-btn-sub {
+  color: var(--faint);
+}
+.mode-btn.on .mode-btn-sub,
+.mode-btn:hover .mode-btn-sub {
+  color: var(--muted);
 }
 .composer .attachments {
   padding-bottom: 4px;
@@ -1468,104 +1474,287 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.model-menu {
+.model-switch {
+  position: relative;
+}
+
+/* ---------- model + Denktiefe picker (composer popover, phone sheet, new chat) ---------- */
+
+/* the popover above the composer's toolbar */
+.model-pop {
   position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
+  left: 0;
+  bottom: calc(100% + 10px);
   z-index: 50;
-  width: min(330px, calc(100vw - 32px));
-  max-height: min(70vh, 520px);
+  width: 352px;
+  max-height: min(72vh, 600px);
   overflow-y: auto;
-  padding: 6px;
-  border-radius: 12px;
-  background: #18181b;
-  box-shadow: var(--shadow-float);
+  padding: 6px 8px 10px;
+  border-radius: 16px;
+  background: #151517;
+  box-shadow: 0 0 0 1px #242428, 0 24px 60px rgba(0, 0, 0, 0.6), 0 4px 14px rgba(0, 0, 0, 0.35);
   text-align: left;
-  animation: fade-in 0.12s ease;
+  animation: pop-up 0.18s var(--ease);
+  transform-origin: bottom left;
 }
-.newchat.big .model-menu {
-  right: auto;
-  left: 50%;
-  transform: translateX(-50%);
+@keyframes pop-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
 }
-.model-menu.up {
-  top: auto;
-  bottom: calc(100% + 8px);
-}
-.model-section + .model-section {
-  margin-top: 6px;
-}
-.model-provider {
+.picker {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 10px 4px;
-  font-size: 11.5px;
+  flex-direction: column;
+}
+.picker-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 12px 8px 6px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--faint);
 }
-.model-row {
+.picker-note {
+  margin: 6px 4px 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #1b1b1e;
+  font-size: 12px;
+  color: var(--muted);
+}
+.picker-apply {
+  height: 38px;
+  margin: 4px 4px 0;
+}
+.model-empty {
+  padding: 14px;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+/* one model: name, one line on what it is good at, a check when it runs */
+.model-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.model-card {
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 34px;
-  padding: 6px 10px;
-  border-radius: 8px;
-  color: var(--text);
-  font: 13px var(--font);
+  gap: 10px;
+  min-height: 50px;
+  padding: 7px 10px 7px 12px;
+  border-radius: 11px;
   text-align: left;
+  color: var(--text);
+  transition: background 0.14s, box-shadow 0.14s, transform 0.1s var(--spring);
 }
-button.model-row:hover,
-.model-row.group:hover {
-  background: var(--active);
+@media (hover: hover) {
+  .model-card:hover:not(:disabled) {
+    background: #1c1c1f;
+  }
 }
-.model-row.sel {
-  background: var(--active);
+.model-card:active:not(:disabled) {
+  transform: scale(0.985);
 }
-.model-name {
+.model-card.sel {
+  background: #222226;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), inset 0 0 0 1px #2c2c31;
+}
+.model-card:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.model-card-text {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
-.model-hint {
-  font-size: 11.5px;
+.model-card-name {
+  font: 500 13.5px var(--font);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.model-card-sub {
+  font-size: 12px;
   color: var(--faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.model-check {
-  color: var(--positive);
-}
-.model-efforts {
-  display: inline-flex;
-  gap: 3px;
-}
-.effort {
-  height: 24px;
-  padding: 0 8px;
-  border-radius: 6px;
-  background: #222226;
+.model-card.sel .model-card-sub {
   color: var(--muted);
-  font-size: 11.5px;
 }
-.effort:hover {
+.model-card-check {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
   color: var(--text);
-  background: #2a2a2f;
 }
-.effort.sel {
+.model-card.sel .model-card-check {
   background: var(--primary);
   color: var(--on-primary);
 }
-.model-note {
-  padding: 6px 10px;
+.model-card.sel .model-card-check svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* the Denktiefe slider: a quiet track with five stops, a white thumb, labels under the stops */
+.effort-picker {
+  margin-top: 6px;
+  padding: 12px 12px 12px;
+  border-radius: 13px;
+  background: #1a1a1d;
+}
+.picker > .effort-picker:first-child {
+  margin-top: 2px;
+}
+.effort-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 24px;
+  margin-bottom: 2px;
+}
+.effort-title {
   font-size: 12px;
+  font-weight: 600;
   color: var(--faint);
 }
-.model-empty {
-  padding: 12px;
-  color: var(--faint);
+.effort-now {
   font-size: 12px;
+  color: var(--muted);
 }
-.model-switch {
+.effort-std {
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 99px;
+  font: 500 12px var(--font);
+  color: var(--faint);
+  background: #232327;
+  transition: background 0.15s, color 0.15s;
+}
+.effort-std:hover {
+  color: var(--text);
+}
+.effort-std.on {
+  background: #2e2e33;
+  color: var(--text);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), inset 0 0 0 1px #3a3a40;
+}
+.effort-slider {
+  /* the labels are centred under the stops: room for half the widest one at both ends */
+  padding: 0 28px;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.effort-track {
   position: relative;
+  height: 30px;
+  outline: none;
+}
+.effort-track::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 6px;
+  margin-top: -3px;
+  border-radius: 3px;
+  background: #2a2a2f;
+}
+.effort-fill {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  height: 6px;
+  margin-top: -3px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #8d8d94, #dcdce0);
+  transition: width 0.24s var(--spring);
+}
+.effort-stop {
+  position: absolute;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: #4a4a52;
+  transition: background 0.15s, opacity 0.15s;
+}
+.effort-stop.in {
+  background: transparent;
+}
+.effort-stop.na {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px #3a3a40;
+}
+.effort-thumb {
+  position: absolute;
+  top: 50%;
+  width: 20px;
+  height: 20px;
+  margin: -10px 0 0 -10px;
+  border-radius: 50%;
+  background: #f4f4f5;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(0, 0, 0, 0.25);
+  transition: left 0.24s var(--spring), transform 0.12s var(--ease);
+}
+.effort-slider.dragging .effort-thumb {
+  transform: scale(1.12);
+}
+.effort-slider.dragging .effort-thumb,
+.effort-slider.dragging .effort-fill {
+  transition: none;
+}
+.effort-track:focus-visible .effort-thumb,
+.effort-track:focus-visible::before {
+  box-shadow: 0 0 0 3px rgba(237, 237, 238, 0.28);
+}
+.effort-labels {
+  position: relative;
+  height: 20px;
+}
+.effort-label {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  font-size: 11.5px;
+  color: var(--faint);
+  white-space: nowrap;
+  transition: color 0.15s;
+}
+.effort-label.on {
+  color: var(--text);
+  font-weight: 600;
+}
+.effort-label.na {
+  opacity: 0.35;
+}
+.effort-line {
+  min-height: 18px;
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.effort-picker.off .effort-slider {
+  opacity: 0.45;
+  pointer-events: none;
 }
 
 /* ---------- phone: one button, one sheet for model + mode ---------- */
@@ -1607,86 +1796,6 @@ button.model-row:hover,
 .sheet-btn-mode {
   color: var(--faint);
 }
-.sheet-scrim {
-  position: fixed;
-  inset: 0;
-  z-index: 55;
-  background: rgba(0, 0, 0, 0.45);
-  animation: fade-in 0.15s ease;
-}
-.composer-sheet {
-  position: absolute;
-  /* same width as the chat box below it */
-  left: var(--sheet-gutter, 0);
-  right: var(--sheet-gutter, 0);
-  bottom: calc(100% + 8px);
-  z-index: 56;
-  max-height: min(64vh, 560px);
-  overflow-y: auto;
-  padding: 6px 6px 8px;
-  border-radius: 16px;
-  background: #18181b;
-  box-shadow: var(--shadow-float);
-  animation: sheet-up 0.2s var(--spring, ease-out);
-}
-@keyframes sheet-up {
-  from {
-    transform: translateY(12px);
-    opacity: 0;
-  }
-}
-.sheet-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 12px 10px 6px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--faint);
-}
-.sheet-now {
-  font-weight: 500;
-  color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.composer-sheet .mode-item {
-  width: 100%;
-}
-.composer-wrap {
-  --sheet-gutter: 20px;
-}
-
-/* compact phone sheet: chips + switches instead of long lists */
-.composer-sheet.compact {
-  padding: 4px 12px 14px;
-}
-.composer-sheet.compact .sheet-head {
-  padding: 12px 2px 8px;
-}
-.chip-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.chip {
-  height: 34px;
-  padding: 0 14px;
-  border-radius: 99px;
-  background: #222226;
-  color: var(--muted);
-  font: 500 13.5px var(--font);
-  transition: background 0.15s, color 0.15s, transform 0.1s var(--spring);
-}
-.chip:active {
-  transform: scale(0.96);
-}
-.chip.sel {
-  background: var(--primary);
-  color: var(--on-primary);
-}
 .seg {
   display: grid;
   grid-auto-flow: column;
@@ -1726,12 +1835,6 @@ button.model-row:hover,
   font-size: 12px;
   color: var(--faint);
 }
-.sheet-apply {
-  width: 100%;
-  height: 36px;
-  margin-top: 10px;
-}
-
 /* ---------- new chat: last choice + "+" popup ---------- */
 
 .newchat-label {
@@ -1821,35 +1924,76 @@ button.model-row:hover,
   .newchat-dialog {
     animation: sheet-up 0.2s var(--spring, ease-out);
   }
+  /* thumb-sized: 56px cards, a 44px slider with a big thumb */
+  .model-card {
+    min-height: 58px;
+    padding: 8px 12px 8px 14px;
+    border-radius: 14px;
+  }
+  .model-card-name {
+    font-size: 15.5px;
+  }
+  .model-card-sub {
+    font-size: 13px;
+  }
+  .model-card-check {
+    width: 26px;
+    height: 26px;
+  }
+  .picker-head {
+    padding: 14px 10px 8px;
+    font-size: 13px;
+  }
+  .effort-picker {
+    padding: 14px 14px 14px;
+    border-radius: 16px;
+  }
+  .effort-title {
+    font-size: 13px;
+  }
+  .effort-std {
+    height: 36px;
+    padding: 0 16px;
+    font-size: 13px;
+  }
+  .effort-slider {
+    padding: 0 30px;
+  }
+  .effort-track {
+    height: 48px;
+  }
+  .effort-track::before,
+  .effort-fill {
+    height: 8px;
+    margin-top: -4px;
+    border-radius: 4px;
+  }
+  .effort-thumb {
+    width: 28px;
+    height: 28px;
+    margin: -14px 0 0 -14px;
+  }
+  .effort-labels {
+    height: 24px;
+  }
+  .effort-label {
+    font-size: 12px;
+  }
+  .effort-line {
+    font-size: 13px;
+  }
+  .sheet-picker {
+    padding: 0 4px 6px;
+  }
+  .sheet-picker .seg.modes button {
+    height: 58px;
+    font-size: 12.5px;
+  }
+  .sheet-picker .sheet-hint {
+    padding: 10px 6px 0;
+    font-size: 13px;
+  }
 }
-.effort-note {
-  padding: 4px 10px 8px;
-  line-height: 1.45;
-}
-.sheet-sub {
-  padding: 10px 2px 0;
-  font-size: 12px;
-  color: var(--faint);
-}
-.effort-bar {
-  padding: 4px 4px 8px;
-}
-.effort-head {
-  padding: 4px 6px 0;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--faint);
-}
-.effort-bar .seg {
-  margin-top: 6px;
-}
-.effort-bar .effort-note {
-  padding: 6px 6px 0;
-}
-.effort-chips {
-  margin-top: 6px;
-}
-
 /* ---------- dropdown at a button ("⋯") ---------- */
 
 .dropdown {

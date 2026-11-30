@@ -124,13 +124,6 @@
   .pane-actions .newchat-model {
     display: none;
   }
-  .model-row {
-    min-height: 40px;
-  }
-  .effort {
-    height: 30px;
-    padding: 0 10px;
-  }
 }
 
 /* Phone: no new-chat button in the header; the "+" in the tab bar opens the start page with it. */
