@@ -184,6 +184,17 @@ export function parsePrompt(screen: string[]): PromptView | null {
   };
 }
 
+/**
+ * Claude's folder trust question at start ("Do you trust the files in this folder?" /
+ * "Yes, I trust this folder"). Returns the yes option's number, or null for any other dialog.
+ */
+export function folderTrustYes(p: PromptView): number | null {
+  const text = [p.title, p.detail, p.question].filter(Boolean).join('\n');
+  if (!/trust/i.test(text)) return null;
+  const yes = p.options.find((o) => /^yes,?\s+(i trust this folder|proceed)\b/i.test(o.label));
+  return yes && p.options.some((o) => /^no,?\s+exit\b/i.test(o.label)) ? yes.n : null;
+}
+
 export function promptSummary(p: PromptView): string {
   if (p.kind === 'question') return p.question;
   // The last detail line, but not a trailing link line such as "Security guide".

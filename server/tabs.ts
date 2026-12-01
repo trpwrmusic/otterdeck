@@ -52,7 +52,7 @@ import { accountEffort, encodeProjectDir } from './claudeData.ts';
 import { shareMemory } from './memory.ts';
 import { settings } from './settings.ts';
 import { TranscriptTail } from './transcript.ts';
-import { parseLogin, parseMode, parsePrompt, parseSetup, promptSummary, readStepCursor, readSuggestion } from './prompt.ts';
+import { folderTrustYes, parseLogin, parseMode, parsePrompt, parseSetup, promptSummary, readStepCursor, readSuggestion } from './prompt.ts';
 import { data, newId, save, type ProjectRecord, type TabRecord } from './store.ts';
 
 const { Terminal } = headless as unknown as typeof import('@xterm/headless');
@@ -267,6 +267,9 @@ class Tab {
   /** The status apart from dialogs: what Claude was doing when one came up, and goes back to after it. */
   private beforeDialog: TabStatus = 'dormant';
 
+  /** Claude's folder trust question gets answered once per start, for the project's own folder. */
+  private autoTrust = false;
+
   setStatus(s: TabStatus) {
     if (s !== 'waiting') this.beforeDialog = s;
     if (this.status === s) return;
@@ -306,6 +309,9 @@ class Tab {
     const project = this.project;
     if (!project) return;
     const cwd = fs.existsSync(project.path) ? project.path : process.env.USERPROFILE || 'C:\\';
+    // You added this folder as a project, so Claude's trust question for it is answered for you
+    // (only for the project's own folder, not the fallback when it is missing).
+    this.autoTrust = cwd === project.path;
 
     const env: Record<string, string> = {};
     for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !STRIP_ENV.has(k)) env[k] = v;
@@ -643,6 +649,12 @@ class Tab {
       const p = (claude ? parseSetup(screen) : null) ?? parsePrompt(screen);
       // Several questions: which one is open (its tab is highlighted in the bar).
       if (p?.steps && this.term) p.stepAt = readStepCursor(this.term);
+      const trustYes = claude && p && this.autoTrust ? folderTrustYes(p) : null;
+      if (p && trustYes !== null) {
+        this.autoTrust = false;
+        void this.answerQuietly(p, trustYes);
+        return;
+      }
       const login = claude && !p ? parseLogin(screen) : null;
       if (JSON.stringify(p) === JSON.stringify(this.prompt) && JSON.stringify(login) === JSON.stringify(this.login)) return;
       this.prompt = p;
@@ -675,6 +687,17 @@ class Tab {
       await new Promise((r) => setTimeout(r, 60));
     }
     return true;
+  }
+
+  /** Picks an option without showing the dialog or counting it as your activity (folder trust). */
+  private async answerQuietly(p: PromptView, n: number) {
+    const delta = n - p.selected;
+    for (let i = 0; i < Math.abs(delta); i++) {
+      this.proc?.write(delta > 0 ? '\x1b[B' : '\x1b[A');
+      await new Promise((r) => setTimeout(r, 35));
+    }
+    await new Promise((r) => setTimeout(r, 60));
+    this.proc?.write('\r');
   }
 
   /** Types the code from the sign-in page into Claude's "Paste code here" field and confirms it. */
