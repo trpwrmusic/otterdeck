@@ -733,10 +733,13 @@ h3 {
   flex: 1;
   min-width: 0;
   user-select: text;
+  /* xterm stacks its canvases with z-index; keep them inside, under the overlays below. */
+  isolation: isolate;
 }
 .term-overlay {
   position: absolute;
   inset: 0;
+  z-index: 5;
   display: grid;
   place-items: center;
   background: color-mix(in srgb, var(--term-bg) 78%, transparent);
@@ -769,6 +772,7 @@ h3 {
 }
 .term-offline {
   position: absolute;
+  z-index: 5;
   left: 50%;
   bottom: 14px;
   transform: translateX(-50%);
