@@ -652,9 +652,10 @@ class Tab {
       const trustYes = claude && p && this.autoTrust ? folderTrustYes(p) : null;
       if (p && trustYes !== null) {
         this.autoTrust = false;
-        void this.answerQuietly(p, trustYes);
+        void this.answerTrust();
         return;
       }
+      if (this.trusting) return;
       const login = claude && !p ? parseLogin(screen) : null;
       if (JSON.stringify(p) === JSON.stringify(this.prompt) && JSON.stringify(login) === JSON.stringify(this.login)) return;
       this.prompt = p;
@@ -689,15 +690,50 @@ class Tab {
     return true;
   }
 
-  /** Picks an option without showing the dialog or counting it as your activity (folder trust). */
-  private async answerQuietly(p: PromptView, n: number) {
-    const delta = n - p.selected;
-    for (let i = 0; i < Math.abs(delta); i++) {
-      this.proc?.write(delta > 0 ? '\x1b[B' : '\x1b[A');
-      await new Promise((r) => setTimeout(r, 35));
+  /** True while Otterdeck answers the folder trust question itself; the dialog isn't shown meanwhile. */
+  private trusting = false;
+
+  /**
+   * Answers the folder trust question with yes. Claude draws that dialog a second time shortly after
+   * it first appears and puts the cursor back on "No, exit", so this waits until the screen has
+   * settled, moves to yes, checks the cursor really is there, and only then presses Enter. If that
+   * doesn't work out, the dialog is shown as usual.
+   */
+  private async answerTrust() {
+    this.trusting = true;
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    try {
+      let last = '';
+      let since = Date.now();
+      for (const end = Date.now() + 8000; Date.now() < end && Date.now() - since < 700; ) {
+        await wait(50);
+        const now = this.screen().join('\n');
+        if (now !== last) {
+          last = now;
+          since = Date.now();
+        }
+      }
+      for (let attempt = 0; attempt < 4 && this.proc; attempt++) {
+        const p = parsePrompt(this.screen());
+        const yes = p ? folderTrustYes(p) : null;
+        if (!p || yes === null) return;
+        const delta = yes - p.selected;
+        for (let i = 0; i < Math.abs(delta); i++) {
+          this.proc?.write(delta > 0 ? '\x1b[B' : '\x1b[A');
+          await wait(35);
+        }
+        await wait(250);
+        const check = parsePrompt(this.screen());
+        if (check && folderTrustYes(check) === check.selected) {
+          this.proc?.write('\r');
+          await wait(600); // let the dialog go away before the screen is read again
+          return;
+        }
+      }
+    } finally {
+      this.trusting = false;
+      this.scheduleDetect();
     }
-    await new Promise((r) => setTimeout(r, 60));
-    this.proc?.write('\r');
   }
 
   /** Types the code from the sign-in page into Claude's "Paste code here" field and confirms it. */
