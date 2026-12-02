@@ -25,6 +25,7 @@ import { fileEvents, keepWatching } from './watch.ts';
 import { ENV, envFixed, needsRestart, savedSettings, settings, updateSettings } from './settings.ts';
 import { checkForUpdate, installUpdate, updatable, updateView, watchReleases } from './release.ts';
 import { autostartOn, setAutostart } from './autostart.ts';
+import { callPluginServer, pluginFile, pluginViews, storeGet, storeSet, watchPlugins } from './plugins.ts';
 
 writeHookSettings();
 
@@ -149,6 +150,7 @@ function state(): AppState {
     update: { ...update },
     setup: !settings().setupDone,
     release: release(),
+    plugins: pluginViews(),
   };
 }
 
@@ -453,12 +455,48 @@ const server = http.createServer(async (req, res) => {
 
     if (parts[0] !== 'api') {
       if (!trusted(req, false)) return json(res, 403, { error: 'host' });
+      // A plugin's page: /plugins/<id>/<file>
+      if (parts[0] === 'plugins' && parts[1]) {
+        if (url.pathname === `/plugins/${parts[1]}`) {
+          res.writeHead(301, { location: `/plugins/${parts[1]}/` });
+          return res.end();
+        }
+        const file = pluginFile(parts[1], decodeURIComponent(parts.slice(2).join('/')));
+        if (!file) return json(res, 404, { error: 'not found' });
+        res.writeHead(200, { 'content-type': TYPES[path.extname(file).toLowerCase()] ?? 'application/octet-stream', 'cache-control': 'no-cache' });
+        return fs.createReadStream(file).pipe(res);
+      }
       return serveStatic(req, res);
     }
 
     if (!trusted(req, method !== 'GET')) return json(res, 403, { error: 'origin' });
 
     if (url.pathname === '/api/ping') return json(res, 200, { app: 'otterdeck' });
+
+    // ---------- plugins (plugins.ts) ----------
+    if (parts[1] === 'plugins' && parts[2]) {
+      const id = parts[2];
+      try {
+        if (parts[3] === 'store' && parts[4] && !parts[5]) {
+          if (method === 'GET') return json(res, 200, { value: storeGet(id, parts[4]) });
+          if (method === 'PUT') {
+            const { value } = await readBody(req, 5_000_000);
+            storeSet(id, parts[4], value);
+            return json(res, 200, { ok: true });
+          }
+        }
+        if (parts[3] === 'x') {
+          const query: Record<string, string> = {};
+          url.searchParams.forEach((v, k) => (query[k] = v));
+          const body = method === 'GET' || method === 'HEAD' ? null : await readBody(req, 5_000_000);
+          const r = await callPluginServer(id, { method, path: '/' + parts.slice(4).join('/'), query, body });
+          return json(res, r.status, r.body);
+        }
+      } catch (err) {
+        return json(res, 400, { error: (err as Error).message });
+      }
+      return json(res, 404, { error: 'not found' });
+    }
     if (url.pathname === '/api/models') return json(res, 200, await models());
     // ---------- server side of "Auf Server abgeben" (handoff.ts) ----------
     if (url.pathname === '/api/server/info') return json(res, 200, serverInfo());
@@ -1194,6 +1232,7 @@ function shutdown() {
 
 watchForUpdates(() => events.emit('change'));
 watchReleases(() => events.emit('change'));
+watchPlugins(() => events.emit('change'));
 let restartTimer: NodeJS.Timeout | null = null;
 
 /**

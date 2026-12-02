@@ -253,6 +253,20 @@ export interface AppState {
   setup: boolean;
   /** A newer release: found (latest) or downloaded and waiting for the restart (ready). */
   release: { latest: string | null; ready: string | null } | null;
+  /** Installed plugins (<data>/plugins), shown in the sidebar. */
+  plugins: PluginView[];
+}
+
+export interface PluginView {
+  id: string;
+  name: string;
+  /** A lucide icon name in kebab case, e.g. graduation-cap. */
+  icon: string;
+  description: string;
+  version: string;
+  /** Why the plugin cannot be opened (missing or broken plugin.json, no index.html). */
+  error: string | null;
+  hasServer: boolean;
 }
 
 export interface Suggestion {

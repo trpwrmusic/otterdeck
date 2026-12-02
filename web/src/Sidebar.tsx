@@ -1,11 +1,14 @@
 import { useRef, useState, type DragEvent, type MouseEvent } from 'react';
 import { ArrowUpCircle, ArrowUpRight, BellRing, ChevronRight, Laptop, MessageCircle, MessagesSquare, Server, Settings, Pin, Plus, RefreshCw, Search } from 'lucide-react';
 import type { AppState, Chat, ProjectView, TabView } from '../../shared/types';
+
+export type View = 'project' | 'add' | 'chats' | 'settings' | `plugin:${string}`;
 import { api, attentionOf, pickImage, usePersisted } from './api';
 import { LaptopSection, ServerTasks } from './ServerParts';
 import { ContextMenu, ProjectAvatar, StatusMark, type MenuItem } from './bits';
 import { CHAT_MIME } from './ChatsPage';
 import { Glide } from './Glide';
+import { PluginIcon } from './PluginPage';
 
 const HOUR = 3600_000;
 /** Dragging a project row onto another row or a group puts them together. */
@@ -104,7 +107,8 @@ interface Props {
   state: AppState;
   selectedId: string | null;
   onSelect: (id: string) => void;
-  view: 'project' | 'add' | 'chats' | 'settings';
+  view: View;
+  onPlugin: (id: string) => void;
   onAdd: () => void;
   onChats: () => void;
   onSettings: () => void;
@@ -435,6 +439,16 @@ export function Sidebar(props: Props) {
             <ArrowUpRight size={13} className="nav-link-go" />
           </a>
         )}
+        {(state.plugins ?? []).map((p) => (
+          <button
+            key={p.id}
+            className={`nav-item${view === `plugin:${p.id}` ? ' on' : ''}${p.error ? ' broken' : ''}`}
+            onClick={() => props.onPlugin(p.id)}
+            title={p.error ?? (p.description || p.name)}
+          >
+            <PluginIcon plugin={p} /> {p.name}
+          </button>
+        ))}
         <button className={`nav-item${view === 'settings' ? ' on' : ''}`} onClick={onSettings}>
           <Settings size={16} /> Einstellungen
         </button>

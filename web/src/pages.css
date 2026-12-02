@@ -604,3 +604,69 @@
     flex-wrap: wrap;
   }
 }
+
+/* ---------- plugins ---------- */
+.plugin-page {
+  position: relative;
+  padding: 0;
+  overflow: hidden;
+}
+.plugin-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: var(--surface);
+  opacity: 0;
+  transition: opacity 0.25s var(--ease);
+}
+.plugin-frame.ready {
+  opacity: 1;
+}
+.plugin-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 13px;
+  pointer-events: none;
+}
+.plugin-reload {
+  position: absolute;
+  bottom: 10px;
+  right: 12px;
+  opacity: 0;
+  transition: opacity 0.2s var(--ease);
+}
+.plugin-page:hover .plugin-reload {
+  opacity: 0.7;
+}
+.plugin-page .plugin-reload:hover {
+  opacity: 1;
+}
+.plugin-broken {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.plugin-broken-card {
+  max-width: 420px;
+  padding: 28px;
+  text-align: center;
+  color: var(--muted);
+}
+.plugin-broken-card h2 {
+  margin: 12px 0 8px;
+  font-size: 16px;
+  color: var(--text);
+}
+.plugin-broken-card .faint {
+  color: var(--faint);
+  font-size: 12px;
+}
+.nav-item.broken {
+  color: var(--faint);
+}

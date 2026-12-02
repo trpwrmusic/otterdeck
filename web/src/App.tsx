@@ -13,6 +13,8 @@ import { fullName, Sidebar, sidebarOrder } from './Sidebar';
 import { shortcutFor } from './shortcuts';
 import { TabBar, usePhone, useVisualViewport, type PhoneSection } from './mobile';
 import { MobileHome } from './MobileHome';
+import { PluginPage } from './PluginPage';
+import type { View } from './Sidebar';
 
 const notifySupported = typeof Notification !== 'undefined';
 
@@ -21,7 +23,7 @@ export function App() {
   const [selected, setSelected] = usePersisted<string | null>('otter.project', null);
   /** Per project: which tab is in front (null = start page). */
   const [activeTabs, setActiveTabs] = usePersisted<Record<string, string | null>>('otter.tabs', {});
-  const [view, setView] = useState<'project' | 'add' | 'chats' | 'settings'>('project');
+  const [view, setView] = usePersisted<View>('otter.view', 'project');
   const adding = view !== 'project';
   const setAdding = (on: boolean) => setView(on ? 'add' : 'project');
   const [dragging, setDragging] = useState(false);
@@ -152,6 +154,15 @@ export function App() {
     (projectId: string, tabId: string | null) => setActiveTabs((m) => ({ ...m, [projectId]: tabId })),
     [setActiveTabs],
   );
+  /** A plugin started a session: go there. The tab may reach the state a moment later. */
+  const openPluginTab = useCallback(
+    (projectId: string, tabId: string | null) => {
+      selectProject(projectId);
+      if (tabId) setTimeout(() => activate(projectId, tabId), 300);
+    },
+    [selectProject, activate],
+  );
+  const showPluginToast = useCallback((text: string, sub?: string) => setToast({ text, sub }), []);
 
   // Select something sensible once the state arrives. A project that was just added may come a
   // moment after the "added" answer; keep it selected for a few seconds instead of jumping away.
@@ -324,6 +335,7 @@ export function App() {
       { id: 'a:chats', group: 'Aktionen', title: 'Alle Chats durchsuchen', run: () => setView('chats') },
       { id: 'a:add', group: 'Aktionen', title: 'Projekt hinzufügen', run: () => setView('add') },
       { id: 'a:settings', group: 'Aktionen', title: 'Einstellungen', run: () => setView('settings') },
+      ...(state!.plugins ?? []).map((p) => ({ id: `plugin:${p.id}`, group: 'Aktionen' as const, title: p.name, run: () => setView(`plugin:${p.id}`) })),
     );
     if (state!.update.available) list.push({ id: 'a:restart', group: 'Aktionen', title: 'Otterdeck neu starten (neue Version)', run: () => api.restart() });
     return list;
@@ -364,6 +376,7 @@ export function App() {
         onAdd={() => setView('add')}
         onChats={() => setView('chats')}
         onSettings={() => setView('settings')}
+        onPlugin={(id) => setView(`plugin:${id}`)}
         dragging={dragging}
         onDropChat={dropChat}
         notifyPermission={permission}
@@ -401,6 +414,12 @@ export function App() {
         />
       ) : view === 'settings' ? (
         <SettingsPage state={state} />
+      ) : view.startsWith('plugin:') && (state.plugins ?? []).some((p) => `plugin:${p.id}` === view) ? (
+        <PluginPage
+          plugin={(state.plugins ?? []).find((p) => `plugin:${p.id}` === view)!}
+          onOpenTab={openPluginTab}
+          onToast={showPluginToast}
+        />
       ) : view === 'chats' ? (
         <ChatsPage
           projects={state.projects}

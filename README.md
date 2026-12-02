@@ -39,6 +39,28 @@ In der Seitenleiste unter **Einstellungen**, gespeichert in `<Datenordner>/setti
 
 Umgebungsvariablen gehen weiter vor (`OTTER_SERVER`, `OTTER_PORT`, `OTTER_SERVE_PORT`, `OTTER_TAILSCALE`, `OTTER_TAILSCALE_SOCKET`, `OTTER_TAILNET_PROXY`, `OTTER_CLAUDE`, `OTTER_CLAUDE_ARGS`, `OTTER_SHELL`, `OTTER_AGY`, `OTTER_TASK_DIR`, `OTTER_NOLA_*`, `OTTER_NO_WINDOW`); die Einstellungsseite zeigt solche Felder als festgelegt. Was erst nach einem Neustart gilt, sagt die Seite selbst.
 
+## Plugins
+
+Plugins sind kleine Web-Apps, die in der Seitenleiste neben „Chats“ und „Einstellungen“ erscheinen. Jedes liegt in einem eigenen Ordner unter `<Datenordner>/plugins/<id>/` (eine Verknüpfung auf einen Ordner woanders geht auch, etwa `mklink /J`). Otterdeck erkennt neue und geänderte Plugins von selbst, ohne Neustart.
+
+```
+plugins/mein-plugin/
+  plugin.json   { "name": "Mein Plugin", "icon": "graduation-cap", "description": "…", "version": "1.0.0" }
+  index.html    die Seite, lädt <script src="/plugin-sdk.js"></script>
+  server.mjs    optional: export default { async handle(req, ctx) { … } }
+```
+
+- `icon` ist ein Name aus [lucide.dev/icons](https://lucide.dev/icons) in Kleinbuchstaben mit Bindestrichen.
+- Die Seite läuft in einem Rahmen unter `/plugins/<id>/` und übernimmt Otterdecks Farben und Schrift als CSS-Variablen (`--text`, `--surface`, `--muted`, `--working`, `--positive` …).
+- `window.otter` aus `/plugin-sdk.js`:
+  - `otter.store.get(key, ersatz)` / `otter.store.set(key, wert)`: JSON-Speicher des Plugins (`<Datenordner>/plugin-data/<id>/`)
+  - `otter.server(pfad, { body, method })`: ruft `server.mjs` auf (`/api/plugins/<id>/x/<pfad>`)
+  - `otter.claude({ folder, prompt })`: startet Claude in einem Projektordner (fügt ihn bei Bedarf hinzu) und zeigt den Tab
+  - `otter.toast(text)`, `otter.api(methode, pfad, body)` für Otterdecks eigene Schnittstelle
+- `server.mjs` bekommt `req` (`method`, `path`, `query`, `body`) und `ctx` (`pluginDir`, `dataDir`, `store`) und gibt JSON zurück. Ein Fehler mit `status` (z. B. 409) kommt mit dieser Antwort beim Plugin an. Änderungen an `server.mjs` gelten sofort.
+
+Plugins laufen mit denselben Rechten wie Otterdeck selbst. Installiere nur, was du auch als Programm installieren würdest.
+
 ## Veröffentlichen
 
 Ein Tag baut auf GitHub ein Paket pro System (`otterdeck-win-x64.tar.gz`, `otterdeck-linux-x64.tar.gz`) und legt ein Release an (`.github/workflows/release.yml`). Die Tag-Nachricht wird zu den Versionshinweisen in den Einstellungen.
