@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import type {
+  AppPref,
+  AppsView,
   AppState,
   Changes,
   Chat,
@@ -64,6 +66,12 @@ export function pickImage(): Promise<File | null> {
 }
 
 export const api = {
+  apps: (fresh = false) => call<AppsView>('GET', `/api/apps${fresh ? '?fresh=1' : ''}`),
+  appPref: (id: string, pref: AppPref) => call('POST', '/api/apps/pref', { id, ...pref }),
+  appAdd: (url: string) => call<{ id: string }>('POST', '/api/apps/manual', { url }),
+  appRemove: (id: string) => call('POST', '/api/apps/manual/remove', { id }),
+  appShare: (device: string, port: number) => call('POST', '/api/apps/share', { device, port }),
+  appUnshare: (device: string, id: string) => call('POST', '/api/apps/unshare', { device, id }),
   nolaProject: (projectId: string, fresh = false) =>
     call<{ card: NolaTask | null; todos: NolaTask[] }>('GET', `/api/nola/project/${projectId}${fresh ? '?fresh=1' : ''}`),
   nolaTask: (id: number) => call<NolaTaskDetail>('GET', `/api/nola/task/${id}`),

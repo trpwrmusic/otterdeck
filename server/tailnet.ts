@@ -12,13 +12,25 @@ const PROXY = SETTINGS.tailnetProxy ? new URL(SETTINGS.tailnetProxy) : null;
 export interface TailnetResponse {
   ok: boolean;
   status: number;
+  /** Response headers, names in lower case. */
+  headers: Record<string, string>;
   json(): Promise<any>;
+  text(): Promise<string>;
 }
 
-export function tailnetFetch(url: string, init: { headers?: Record<string, string>; timeout?: number } = {}): Promise<TailnetResponse> {
+export function tailnetFetch(
+  url: string,
+  init: { headers?: Record<string, string>; timeout?: number; method?: string; body?: string } = {},
+): Promise<TailnetResponse> {
   const timeout = init.timeout ?? 8000;
   if (!PROXY)
-    return fetch(url, { headers: init.headers, signal: AbortSignal.timeout(timeout) }).then((r) => ({ ok: r.ok, status: r.status, json: () => r.json() }));
+    return fetch(url, { method: init.method, body: init.body, headers: init.headers, signal: AbortSignal.timeout(timeout) }).then((r) => ({
+      ok: r.ok,
+      status: r.status,
+      headers: Object.fromEntries(r.headers),
+      json: () => r.json(),
+      text: () => r.text(),
+    }));
   const target = new URL(url);
   const port = Number(target.port || (target.protocol === 'https:' ? 443 : 80));
   return new Promise((resolve, reject) => {
@@ -40,7 +52,7 @@ export function tailnetFetch(url: string, init: { headers?: Record<string, strin
       // TLS over the tunnel, checked against the real host name (tailscale serve's certificate).
       const secure = tls.connect({ socket, servername: target.hostname });
       const req = http.request(
-        { host: target.hostname, port, path: target.pathname + target.search, method: 'GET', headers: { host: target.host, ...init.headers }, createConnection: () => secure },
+        { host: target.hostname, port, path: target.pathname + target.search, method: init.method ?? 'GET', headers: { host: target.host, ...init.headers }, createConnection: () => secure },
         (r) => {
           let body = '';
           r.setEncoding('utf8');
@@ -49,13 +61,15 @@ export function tailnetFetch(url: string, init: { headers?: Record<string, strin
             clearTimeout(timer);
             socket.destroy();
             const status = r.statusCode ?? 0;
-            resolve({ ok: status >= 200 && status < 300, status, json: async () => JSON.parse(body) });
+            const headers: Record<string, string> = {};
+            for (const [k, v] of Object.entries(r.headers)) if (v !== undefined) headers[k] = Array.isArray(v) ? v.join(', ') : String(v);
+            resolve({ ok: status >= 200 && status < 300, status, headers, json: async () => JSON.parse(body), text: async () => body });
           });
           r.on('error', fail);
         },
       );
       req.on('error', fail);
-      req.end();
+      req.end(init.body);
     });
     connect.end();
   });

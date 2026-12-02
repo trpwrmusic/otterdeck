@@ -14,6 +14,7 @@ import { shortcutFor } from './shortcuts';
 import { TabBar, usePhone, useVisualViewport, type PhoneSection } from './mobile';
 import { MobileHome } from './MobileHome';
 import { PluginPage } from './PluginPage';
+import { AppsPage } from './AppsPage';
 import type { View } from './Sidebar';
 
 const notifySupported = typeof Notification !== 'undefined';
@@ -333,6 +334,7 @@ export function App() {
       } });
     list.push(
       { id: 'a:chats', group: 'Aktionen', title: 'Alle Chats durchsuchen', run: () => setView('chats') },
+      { id: 'a:apps', group: 'Aktionen', title: 'Apps im Tailnet', run: () => setView('apps') },
       { id: 'a:add', group: 'Aktionen', title: 'Projekt hinzufügen', run: () => setView('add') },
       { id: 'a:settings', group: 'Aktionen', title: 'Einstellungen', run: () => setView('settings') },
       ...(state!.plugins ?? []).map((p) => ({ id: `plugin:${p.id}`, group: 'Aktionen' as const, title: p.name, run: () => setView(`plugin:${p.id}`) })),
@@ -352,7 +354,7 @@ export function App() {
 
   // Phone: start screen, chats and settings carry the tab bar; inside a project the chat box takes the edge.
   const onHome = phone && view === 'project' && (phoneHome || !project);
-  const section: PhoneSection | null = view === 'chats' ? 'chats' : view === 'settings' ? 'settings' : view === 'add' || onHome ? 'home' : null;
+  const section: PhoneSection | null = view === 'chats' ? 'chats' : view === 'apps' ? 'apps' : view === 'settings' ? 'settings' : view === 'add' || onHome ? 'home' : null;
   const goSection = (s: PhoneSection) => {
     if (s === 'home') {
       setView('project');
@@ -375,6 +377,7 @@ export function App() {
         view={!project && view === 'project' ? 'add' : view}
         onAdd={() => setView('add')}
         onChats={() => setView('chats')}
+        onApps={() => setView('apps')}
         onSettings={() => setView('settings')}
         onPlugin={(id) => setView(`plugin:${id}`)}
         dragging={dragging}
@@ -414,6 +417,8 @@ export function App() {
         />
       ) : view === 'settings' ? (
         <SettingsPage state={state} />
+      ) : view === 'apps' ? (
+        <AppsPage state={state} phone={phone} onOpenProject={selectProject} onToast={showPluginToast} />
       ) : view.startsWith('plugin:') && (state.plugins ?? []).some((p) => `plugin:${p.id}` === view) ? (
         <PluginPage
           plugin={(state.plugins ?? []).find((p) => `plugin:${p.id}` === view)!}

@@ -1,8 +1,8 @@
 import { useRef, useState, type DragEvent, type MouseEvent } from 'react';
-import { ArrowUpCircle, ArrowUpRight, BellRing, ChevronRight, Laptop, MessageCircle, MessagesSquare, Server, Settings, Pin, Plus, RefreshCw, Search } from 'lucide-react';
+import { AppWindow, ArrowUpCircle, ArrowUpRight, BellRing, ChevronRight, Laptop, MessageCircle, MessagesSquare, Server, Settings, Pin, Plus, RefreshCw, Search } from 'lucide-react';
 import type { AppState, Chat, ProjectView, TabView } from '../../shared/types';
 
-export type View = 'project' | 'add' | 'chats' | 'settings' | `plugin:${string}`;
+export type View = 'project' | 'add' | 'chats' | 'apps' | 'settings' | `plugin:${string}`;
 import { api, attentionOf, pickImage, usePersisted } from './api';
 import { LaptopSection, ServerTasks } from './ServerParts';
 import { ContextMenu, ProjectAvatar, StatusMark, type MenuItem } from './bits';
@@ -111,6 +111,7 @@ interface Props {
   onPlugin: (id: string) => void;
   onAdd: () => void;
   onChats: () => void;
+  onApps: () => void;
   onSettings: () => void;
   /** A chat card is being dragged; project rows become drop targets. */
   dragging: boolean;
@@ -424,6 +425,9 @@ export function Sidebar(props: Props) {
       <div className="nav">
         <button className={`nav-item${view === 'chats' ? ' on' : ''}`} onClick={onChats}>
           <MessagesSquare size={16} /> Chats
+        </button>
+        <button className={`nav-item${view === 'apps' ? ' on' : ''}`} onClick={props.onApps} title="Web-Apps auf deinen Geräten im Tailnet">
+          <AppWindow size={16} /> Apps
         </button>
         <button
           className={`nav-item${freeProject && selectedId === freeProject.id && view === 'project' ? ' on' : ''}`}

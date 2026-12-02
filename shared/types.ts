@@ -516,3 +516,72 @@ export interface SettingsView {
   dataDir: string;
   update: UpdateView;
 }
+
+// ---------- apps in the tailnet (server/apps.ts) ----------
+
+/** A web app running on one of your devices: a `tailscale serve` entry, an open port or one you added. */
+export interface AppEntry {
+  /** Stable id: derived from the URL. */
+  id: string;
+  /** Where it opens, e.g. https://mc-panel.tail….ts.net:8790/ */
+  url: string;
+  /** The device it runs on (tailnet host name, e.g. mc-panel). */
+  device: string;
+  port: number | null;
+  /** serve: published with `tailscale serve`; port: listens on all interfaces; local: only on that device; manual: added by you. */
+  source: 'serve' | 'port' | 'local' | 'manual';
+  /** Where serve forwards to, e.g. http://127.0.0.1:8791. */
+  target: string | null;
+  /** The page's <title> (or the name you gave it, see AppPref). */
+  title: string | null;
+  /** Absolute URL of its icon, if the page names one. */
+  icon: string | null;
+  /** Reachable from the internet through Tailscale Funnel. */
+  funnel: boolean;
+  /** Answered the last check; null = not checked yet. */
+  reachable: boolean | null;
+  status: number | null;
+  /** May be shown inside Otterdeck (no X-Frame-Options / frame-ancestors against it). */
+  framable: boolean;
+  /** The program behind it (node, python …) and the folder it runs from, when known. */
+  process: string | null;
+  folder: string | null;
+  /** The Otterdeck project that folder belongs to (on this device). */
+  projectId: string | null;
+  firstSeen: number;
+  lastSeen: number;
+}
+
+export interface AppPref {
+  name?: string;
+  hidden?: boolean;
+  pinned?: boolean;
+}
+
+export interface AppsDevice {
+  /** Tailnet host name. */
+  name: string;
+  /** e.g. mc-panel.tail….ts.net */
+  host: string;
+  os: string;
+  self: boolean;
+  online: boolean;
+  /** Its Otterdeck: answers with apps (yes), too old for apps (old), none found (no). */
+  otterdeck: 'yes' | 'old' | 'no';
+  url: string | null;
+}
+
+export interface AppsView {
+  apps: AppEntry[];
+  devices: AppsDevice[];
+  prefs: Record<string, AppPref>;
+  scannedAt: number;
+}
+
+/** What one Otterdeck reports about its own device (GET /api/apps/local). */
+export interface AppsLocal {
+  device: string;
+  host: string | null;
+  os: string;
+  apps: AppEntry[];
+}

@@ -43,11 +43,13 @@
   }
   .pane.add,
   .pane.chats,
+  .pane.apps,
   .pane.settings {
     margin-top: 56px;
   }
   .pane.add,
   .pane.chats,
+  .pane.apps,
   .pane.settings,
   .sheet {
     margin-left: var(--sheet-inset);

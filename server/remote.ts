@@ -44,6 +44,9 @@ function run(args: string[], timeout = 8000): Promise<string> {
   });
 }
 
+/** The tailscale CLI with this machine's socket (apps.ts reads `status` and `serve status` with it). */
+export const tailscaleRun = run;
+
 const target = 'http://127.0.0.1:' + PORT;
 
 export async function refreshRemote(): Promise<Info> {

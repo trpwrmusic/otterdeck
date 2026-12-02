@@ -61,6 +61,16 @@ plugins/mein-plugin/
 
 Plugins laufen mit denselben Rechten wie Otterdeck selbst. Installiere nur, was du auch als Programm installieren würdest.
 
+## Apps im Tailnet
+
+Die Seite **Apps** (Seitenleiste, am Handy unten in der Leiste) zeigt die Web-Apps auf deinen Geräten mit einer Live-Vorschau, nach Gerät sortiert. Ein Tipp öffnet die App in Otterdeck, am Computer wahlweise in Desktop- oder Handy-Breite.
+
+- Jedes Otterdeck meldet sein eigenes Gerät (`GET /api/apps/local`): Einträge aus `tailscale serve` (Funnel als „Öffentlich“ markiert), Web-Server, die auf allen Schnittstellen lauschen, und Entwicklungs-Server nur auf diesem Gerät (node, python, php und ähnliche). Programme wie Discord, die nebenbei einen lokalen Server betreiben, bleiben draußen. Otterdeck selbst erscheint nicht.
+- Das Otterdeck, das du gerade ansiehst, fragt die Otterdecks auf deinen anderen Geräten (`https://<gerät>` und `https://<gerät>:4747`). Geräte ohne Otterdeck oder mit einer älteren Fassung tauchen nur mit Apps auf, die du über „App hinzufügen“ einträgst.
+- Namen, angeheftete und ausgeblendete Apps sowie von Hand eingetragene Adressen liegen in `<Datenordner>/apps.json`.
+- „Im Tailnet freigeben“ macht einen lokalen Entwicklungs-Server per `tailscale serve --bg --https=<port>` im Tailnet erreichbar, „Freigabe beenden“ entfernt einen Serve-Eintrag. Beides geht nur auf Geräten mit Otterdeck; Funnel-Einträge und Otterdeck selbst fasst Otterdeck nie an.
+- Vorschau gibt es nur, wenn die Seite sich einbetten lässt und von hier aus erreichbar ist. Eine http-App ist in einem über https geöffneten Otterdeck (Handy) nur über „In neuem Tab öffnen“ zu sehen.
+
 ## Veröffentlichen
 
 Ein Tag baut auf GitHub ein Paket pro System (`otterdeck-win-x64.tar.gz`, `otterdeck-linux-x64.tar.gz`) und legt ein Release an (`.github/workflows/release.yml`). Die Tag-Nachricht wird zu den Versionshinweisen in den Einstellungen.

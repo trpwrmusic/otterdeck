@@ -25,6 +25,7 @@ import { fileEvents, keepWatching } from './watch.ts';
 import { ENV, envFixed, needsRestart, savedSettings, settings, updateSettings } from './settings.ts';
 import { checkForUpdate, installUpdate, updatable, updateView, watchReleases } from './release.ts';
 import { autostartOn, setAutostart } from './autostart.ts';
+import { addManual, appsLocal, appsView, forward, otherOtterdeck, removeManual, setPref, shareLocal, unshareLocal } from './apps.ts';
 import { callPluginServer, pluginFile, pluginViews, storeGet, storeSet, watchPlugins } from './plugins.ts';
 
 writeHookSettings();
@@ -472,6 +473,34 @@ const server = http.createServer(async (req, res) => {
     if (!trusted(req, method !== 'GET')) return json(res, 403, { error: 'origin' });
 
     if (url.pathname === '/api/ping') return json(res, 200, { app: 'otterdeck' });
+
+    // ---------- apps in the tailnet (apps.ts) ----------
+    if (parts[1] === 'apps') {
+      try {
+        if (url.pathname === '/api/apps' && method === 'GET') return json(res, 200, await appsView(url.searchParams.has('fresh')));
+        if (url.pathname === '/api/apps/local' && method === 'GET') return json(res, 200, await appsLocal(url.searchParams.has('fresh')));
+        if (method === 'POST') {
+          const body = await readBody(req);
+          if (url.pathname === '/api/apps/pref') {
+            setPref(String(body.id), body);
+            return json(res, 200, { ok: true });
+          }
+          if (url.pathname === '/api/apps/manual') return json(res, 200, { id: addManual(String(body.url ?? '')) });
+          if (url.pathname === '/api/apps/manual/remove') return json(res, 200, { ok: removeManual(String(body.id)) });
+          // Share / unshare: on this device, or sent on to the Otterdeck of the device the app runs on.
+          if (url.pathname === '/api/apps/share' || url.pathname === '/api/apps/unshare') {
+            const other = typeof body.device === 'string' && !body.here ? otherOtterdeck(body.device) : null;
+            if (other) return json(res, 200, await forward(other, url.pathname, { ...body, here: true }));
+            if (url.pathname === '/api/apps/share') await shareLocal(Number(body.port));
+            else await unshareLocal(String(body.id));
+            return json(res, 200, { ok: true });
+          }
+        }
+      } catch (err) {
+        return json(res, 400, { error: (err as Error).message });
+      }
+      return json(res, 404, { error: 'not found' });
+    }
 
     // ---------- plugins (plugins.ts) ----------
     if (parts[1] === 'plugins' && parts[2]) {
