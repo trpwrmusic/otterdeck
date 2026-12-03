@@ -52,7 +52,7 @@ import { accountEffort, encodeProjectDir } from './claudeData.ts';
 import { shareMemory } from './memory.ts';
 import { settings } from './settings.ts';
 import { TranscriptTail } from './transcript.ts';
-import { folderTrustYes, parseLogin, parseMode, parsePrompt, parseSetup, promptSummary, readStepCursor, readSuggestion } from './prompt.ts';
+import { answerFolderTrust, folderTrustYes, parseLogin, parseMode, parsePrompt, parseSetup, promptSummary, readStepCursor, readSuggestion } from './prompt.ts';
 import { data, newId, save, type ProjectRecord, type TabRecord } from './store.ts';
 
 const { Terminal } = headless as unknown as typeof import('@xterm/headless');
@@ -269,6 +269,8 @@ class Tab {
 
   /** Claude's folder trust question gets answered once per start, for the project's own folder. */
   private autoTrust = false;
+  /** While Otterdeck answers the trust question itself, the dialog stays out of view. */
+  private answeringTrust = false;
 
   setStatus(s: TabStatus) {
     if (s !== 'waiting') this.beforeDialog = s;
@@ -312,6 +314,7 @@ class Tab {
     // You added this folder as a project, so Claude's trust question for it is answered for you
     // (only for the project's own folder, not the fallback when it is missing).
     this.autoTrust = cwd === project.path;
+    this.answeringTrust = false;
 
     const env: Record<string, string> = {};
     for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !STRIP_ENV.has(k)) env[k] = v;
@@ -649,10 +652,9 @@ class Tab {
       const p = (claude ? parseSetup(screen) : null) ?? parsePrompt(screen);
       // Several questions: which one is open (its tab is highlighted in the bar).
       if (p?.steps && this.term) p.stepAt = readStepCursor(this.term);
-      const trustYes = claude && p && this.autoTrust ? folderTrustYes(p) : null;
+      const trustYes = claude && p && (this.autoTrust || this.answeringTrust) ? folderTrustYes(p) : null;
       if (p && trustYes !== null) {
-        this.autoTrust = false;
-        void this.answerQuietly(p, trustYes);
+        if (this.autoTrust) void this.answerTrust();
         return;
       }
       const login = claude && !p ? parseLogin(screen) : null;
@@ -689,15 +691,24 @@ class Tab {
     return true;
   }
 
-  /** Picks an option without showing the dialog or counting it as your activity (folder trust). */
-  private async answerQuietly(p: PromptView, n: number) {
-    const delta = n - p.selected;
-    for (let i = 0; i < Math.abs(delta); i++) {
-      this.proc?.write(delta > 0 ? '\x1b[B' : '\x1b[A');
-      await new Promise((r) => setTimeout(r, 35));
-    }
-    await new Promise((r) => setTimeout(r, 60));
-    this.proc?.write('\r');
+  /**
+   * Answers the folder trust question with yes, without showing it or counting it as your activity.
+   * If that doesn't work, the dialog shows up like any other and you answer it yourself.
+   */
+  private async answerTrust() {
+    this.autoTrust = false;
+    this.answeringTrust = true;
+    // Keys go only to this start of Claude, not to a new one after a restart.
+    const proc = this.proc;
+    const ok = await answerFolderTrust(
+      () => this.screen(),
+      (keys) => {
+        if (this.proc === proc) proc?.write(keys);
+      },
+    ).catch(() => false);
+    if (this.proc !== proc) return;
+    this.answeringTrust = false;
+    if (!ok && this.proc) this.scheduleDetect();
   }
 
   /** Types the code from the sign-in page into Claude's "Paste code here" field and confirms it. */

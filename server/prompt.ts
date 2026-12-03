@@ -195,6 +195,46 @@ export function folderTrustYes(p: PromptView): number | null {
   return yes && p.options.some((o) => /^no,?\s+exit\b/i.test(o.label)) ? yes.n : null;
 }
 
+/**
+ * Answers Claude's folder trust question with yes. Claude sometimes drops keys that arrive right
+ * after the dialog shows up (in tests the arrow key got lost in about one start out of five), and
+ * Enter after a lost arrow picks "No, exit", which ends Claude ("Claude Code didn't start because
+ * this folder isn't trusted"). So Enter only goes out once the screen shows the cursor on yes.
+ * Returns false if that didn't work within a few seconds: the dialog is then still up.
+ */
+export async function answerFolderTrust(read: () => string[], write: (keys: string) => void): Promise<boolean> {
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const trust = () => {
+    const screen = read();
+    const p = parseSetup(screen) ?? parsePrompt(screen);
+    const yes = p ? folderTrustYes(p) : null;
+    return p && yes !== null ? { at: p.selected, yes } : null;
+  };
+  await sleep(300);
+  for (let i = 0; i < 12; i++) {
+    const now = trust();
+    if (!now) return true; // answered meanwhile, or Claude went on
+    if (now.at === now.yes) {
+      // Still on yes a moment later, so no arrow is on its way that would move it off again.
+      await sleep(150);
+      if (trust()?.at !== now.yes) continue;
+      write('\r');
+      for (let w = 0; w < 30; w++) {
+        await sleep(100);
+        if (!trust()) return true;
+      }
+      return false;
+    }
+    const delta = now.yes - now.at;
+    for (let k = 0; k < Math.abs(delta); k++) {
+      write(delta > 0 ? '\x1b[B' : '\x1b[A');
+      await sleep(35);
+    }
+    await sleep(400);
+  }
+  return false;
+}
+
 export function promptSummary(p: PromptView): string {
   if (p.kind === 'question') return p.question;
   // The last detail line, but not a trailing link line such as "Security guide".
