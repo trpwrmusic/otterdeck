@@ -15,11 +15,12 @@
 import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
 import type { AppEntry, AppPref, AppsDevice, AppsLocal, AppsView } from '../shared/types.ts';
 import { DATA_DIR, IS_WIN, PORT } from './config.ts';
-import { FOUND_TAILSCALE, tailscaleRun } from './remote.ts';
+import { HAS_TAILSCALE, tailscaleRun } from './remote.ts';
 import { data } from './store.ts';
 import { tailnetFetch } from './tailnet.ts';
 
@@ -85,10 +86,11 @@ interface Peer {
   online: boolean;
   ips: string[];
 }
-let tsCache: { at: number; self: Peer | null; peers: Peer[] } = { at: 0, self: null, peers: [] };
+/** tun false: userspace networking, the tailnet reaches this machine only through serve, not through open ports. */
+let tsCache: { at: number; self: Peer | null; peers: Peer[]; tun: boolean } = { at: 0, self: null, peers: [], tun: true };
 
 async function tailnet() {
-  if (!FOUND_TAILSCALE && !tsCache.self) return tsCache;
+  if (!HAS_TAILSCALE && !tsCache.self) return tsCache;
   if (Date.now() - tsCache.at < 30_000) return tsCache;
   try {
     const st = JSON.parse(await tailscaleRun(['status', '--json']));
@@ -99,7 +101,7 @@ async function tailnet() {
       online: p.Online !== false,
       ips: p.TailscaleIPs ?? [],
     });
-    tsCache = { at: Date.now(), self: st.Self ? { ...peer(st.Self), online: true } : null, peers: Object.values<any>(st.Peer ?? {}).map(peer) };
+    tsCache = { at: Date.now(), self: st.Self ? { ...peer(st.Self), online: true } : null, peers: Object.values<any>(st.Peer ?? {}).map(peer), tun: st.TUN !== false };
   } catch {
     tsCache = { ...tsCache, at: Date.now() };
   }
@@ -117,7 +119,7 @@ interface ServeEntry {
 
 /** All web entries of `tailscale serve status` (background and foreground sessions). */
 async function serveEntries(): Promise<ServeEntry[]> {
-  if (!FOUND_TAILSCALE) return [];
+  if (!HAS_TAILSCALE) return [];
   let st: any;
   try {
     st = JSON.parse((await tailscaleRun(['serve', 'status', '--json'])) || '{}');
@@ -332,7 +334,9 @@ async function probe(url: string, base = url, timeout = 4000): Promise<Probe> {
     let status: number;
     let headers: Record<string, string>;
     let body = '';
-    if (local) {
+    if (url.startsWith('https+insecure://')) {
+      ({ status, headers, body } = await insecureGet(url.replace('https+insecure://', 'https://'), timeout));
+    } else if (local) {
       const r = await fetch(url, { headers: { accept: 'text/html,*/*', 'user-agent': 'Otterdeck' }, signal: AbortSignal.timeout(timeout) });
       status = r.status;
       headers = Object.fromEntries(r.headers);
@@ -350,6 +354,36 @@ async function probe(url: string, base = url, timeout = 4000): Promise<Probe> {
   } catch {
     return fail;
   }
+}
+
+/** GET on this machine over https without checking the certificate, as tailscale serve does for https+insecure targets. */
+function insecureGet(url: string, timeout: number, limit = 300_000, hops = 3): Promise<{ status: number; headers: Record<string, string>; body: string }> {
+  return new Promise((resolve, reject) => {
+    const req = https.get(url, { rejectUnauthorized: false, timeout, headers: { accept: 'text/html,*/*', 'user-agent': 'Otterdeck' } }, (res) => {
+      const headers: Record<string, string> = {};
+      for (const [k, v] of Object.entries(res.headers)) if (v !== undefined) headers[k] = Array.isArray(v) ? v.join(', ') : String(v);
+      // Follow redirects on the same machine (a login page, for example), like fetch does.
+      const next = headers.location ? new URL(headers.location, url) : null;
+      if (next && hops > 0 && (res.statusCode ?? 0) >= 300 && (res.statusCode ?? 0) < 400 && next.host === new URL(url).host) {
+        res.destroy();
+        return insecureGet(next.href, timeout, limit, hops - 1).then(resolve, reject);
+      }
+      if (!(headers['content-type'] ?? '').includes('html')) {
+        res.destroy();
+        return resolve({ status: res.statusCode ?? 0, headers, body: '' });
+      }
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (d: string) => {
+        body += d;
+        if (body.length >= limit) res.destroy();
+      });
+      res.on('close', () => resolve({ status: res.statusCode ?? 0, headers, body }));
+      res.on('error', () => resolve({ status: res.statusCode ?? 0, headers, body }));
+    });
+    req.on('timeout', () => req.destroy(new Error('timeout')));
+    req.on('error', reject);
+  });
 }
 
 async function readSome(r: Response, limit = 300_000) {
@@ -408,8 +442,8 @@ async function scanLocal(): Promise<AppsLocal> {
 
   // 1. What you published with tailscale serve.
   const targetPort = (t: string | null) => {
-    const m = t?.match(/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\]):(\d+)/i);
-    return m ? Number(m[2]) : null;
+    const m = t?.match(/^https?(\+insecure)?:\/\/(127\.0\.0\.1|localhost|\[::1\]):(\d+)/i);
+    return m ? Number(m[3]) : null;
   };
   // The program behind a serve entry; tailscale's own socket on that port doesn't count.
   const behind = (port: number | null) => {
@@ -448,7 +482,7 @@ async function scanLocal(): Promise<AppsLocal> {
   );
 
   // 2. Other web servers: open ones in the tailnet, local ones from programs you develop with.
-  const candidates = ports.filter((l) => !used.has(l.port) && l.pid !== 4 && l.pid !== process.pid && (l.proc === null || RUNTIME.test(l.proc)));
+  const candidates = ports.filter((l) => !used.has(l.port) && l.pid !== 4 && l.pid !== process.pid && (l.proc === null ? IS_WIN : RUNTIME.test(l.proc)));
   const found: { l: Listener; p: Probe }[] = [];
   await Promise.all(
     candidates.map(async (l) => {
@@ -460,7 +494,7 @@ async function scanLocal(): Promise<AppsLocal> {
   );
   await commandLines(found.map((f) => f.l));
   for (const { l, p } of found) {
-    const open = l.open && !!self?.host;
+    const open = l.open && !!self?.host && ts.tun;
     const url = open ? hostUrl('http', self!.host, l.port) : `http://localhost:${l.port}/`;
     const iconBase = (icon: string | null) => (icon && open ? icon.replace(/^http:\/\/127\.0\.0\.1:\d+/, hostUrl('http', self!.host, l.port).replace(/\/$/, '')) : icon?.replace('127.0.0.1', 'localhost') ?? null);
     apps.push(

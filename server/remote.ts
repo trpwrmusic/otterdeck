@@ -46,6 +46,8 @@ function run(args: string[], timeout = 8000): Promise<string> {
 
 /** The tailscale CLI with this machine's socket (apps.ts reads `status` and `serve status` with it). */
 export const tailscaleRun = run;
+/** A tailscale CLI is known, also one set in the settings outside the usual places. */
+export const HAS_TAILSCALE = !!TAILSCALE;
 
 const target = 'http://127.0.0.1:' + PORT;
 
