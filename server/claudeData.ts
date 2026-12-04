@@ -198,6 +198,12 @@ function chatInfo(file: string, mtime: number): ChatInfo {
   return info;
 }
 
+/** Title, folder and time of the last message of one transcript (cached by modification time). */
+export function transcriptInfo(file: string) {
+  const info = chatInfo(file, fs.statSync(file).mtimeMs);
+  return { title: info.title, cwd: info.cwd, lastAt: info.lastAt };
+}
+
 /** Chats worth listing: has a title, was interactive, didn't run in a temp folder. */
 const listable = (i: ChatInfo) => !!i.title && i.entrypoint !== 'sdk-cli' && !/\\(temp|tmp)\\/i.test((i.cwd ?? '') + '\\');
 

@@ -540,12 +540,30 @@ export function Sidebar(props: Props) {
         ))}
 
       {state.release && !state.update.available && (
-        // A new release (installed Otterdeck): the settings page downloads it.
+        // A new release (installed Otterdeck): the settings page downloads it; here you see how far it is.
         <button className="notify-card update" onClick={onSettings}>
-          <ArrowUpCircle size={16} />
+          {state.release.busy ? <RefreshCw size={16} className="spinning" /> : <ArrowUpCircle size={16} />}
           <span>
-            <strong>{state.release.ready ? `Version ${state.release.ready} bereit` : `Version ${state.release.latest} ist da`}</strong>
-            <span>{state.release.ready ? 'Startet, sobald kein Claude arbeitet' : 'In den Einstellungen aktualisieren'}</span>
+            <strong>
+              {state.release.busy
+                ? `Version ${state.release.latest} wird geladen`
+                : state.release.ready
+                  ? `Version ${state.release.ready} bereit`
+                  : `Version ${state.release.latest} ist da`}
+            </strong>
+            <span>
+              {state.release.busy === 'downloading'
+                ? state.release.progress !== null
+                  ? `${Math.round(state.release.progress * 100)} % heruntergeladen`
+                  : 'Lädt herunter …'
+                : state.release.busy === 'installing'
+                  ? 'Wird eingerichtet …'
+                  : state.release.ready
+                    ? 'Startet, sobald kein Claude arbeitet'
+                    : state.release.error
+                      ? 'Fehlgeschlagen, Details in den Einstellungen'
+                      : 'In den Einstellungen aktualisieren'}
+            </span>
           </span>
         </button>
       )}

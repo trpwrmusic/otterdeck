@@ -10,7 +10,7 @@
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { Readable } from 'node:stream';
+import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { ROOT } from './config.ts';
 import { settings } from './settings.ts';
@@ -33,7 +33,7 @@ const INSTALL: UpdateView['install'] = BASE ? 'release' : fs.existsSync(path.joi
 /** Name of the package for this computer, e.g. otterdeck-win-x64.tar.gz */
 export const ASSET = `otterdeck-${process.platform === 'win32' ? 'win' : process.platform}-${process.arch}.tar.gz`;
 
-const st: UpdateView = { install: INSTALL, version: VERSION, latest: null, checkedAt: null, notes: null, busy: null, ready: null, error: null };
+const st: UpdateView = { install: INSTALL, version: VERSION, latest: null, checkedAt: null, notes: null, busy: null, progress: null, ready: null, error: null };
 let download: string | null = null;
 let onChange: () => void = () => {};
 
@@ -84,22 +84,42 @@ const run = (cmd: string, args: string[], cwd?: string) =>
 
 /** Downloads and unpacks the newest version; it starts with the next restart. */
 export async function installUpdate(): Promise<string> {
-  if (!BASE) throw new Error('Diese Fassung ist nicht über den Installer eingerichtet. Aktualisieren mit git pull.');
+  // The page shows the reason (the request itself doesn't wait for the result).
+  const fail = (msg: string) => {
+    set({ busy: null, progress: null, error: msg });
+    return new Error(msg);
+  };
+  if (!BASE) throw fail('Diese Fassung ist nicht über den Installer eingerichtet. Aktualisieren mit git pull.');
   if (!st.latest || !newer(st.latest, VERSION)) await checkForUpdate();
-  if (!st.latest || !newer(st.latest, VERSION)) throw new Error('Otterdeck ist auf dem neuesten Stand.');
-  if (!download) throw new Error(`Für dieses System (${ASSET}) gibt es in Version ${st.latest} kein Paket.`);
+  if (!st.latest || !newer(st.latest, VERSION)) throw fail('Otterdeck ist auf dem neuesten Stand.');
+  if (!download) throw fail(`Für dieses System (${ASSET}) gibt es in Version ${st.latest} kein Paket.`);
   const version = st.latest;
   const versions = path.join(BASE, 'versions');
   const target = path.join(versions, version);
   const part = target + '.part';
   const file = path.join(versions, `${version}.tar.gz`);
   try {
-    set({ busy: 'downloading', error: null });
+    set({ busy: 'downloading', progress: 0, error: null });
     const r = await fetch(download, { headers: { 'user-agent': 'otterdeck' }, signal: AbortSignal.timeout(10 * 60_000) });
     if (!r.ok || !r.body) throw new Error(`Download fehlgeschlagen (${r.status}).`);
-    await pipeline(Readable.fromWeb(r.body as any), fs.createWriteStream(file));
+    // Progress for the settings page and the sidebar, at most a few times a second.
+    const total = Number(r.headers.get('content-length')) || 0;
+    let got = 0;
+    let shown = 0;
+    if (!total) set({ progress: null });
+    const counter = new Transform({
+      transform(chunk, _enc, done) {
+        got += chunk.length;
+        if (total && Date.now() - shown > 250) {
+          shown = Date.now();
+          set({ progress: Math.min(1, got / total) });
+        }
+        done(null, chunk);
+      },
+    });
+    await pipeline(Readable.fromWeb(r.body as any), counter, fs.createWriteStream(file));
 
-    set({ busy: 'installing' });
+    set({ busy: 'installing', progress: null });
     fs.rmSync(part, { recursive: true, force: true });
     fs.mkdirSync(part, { recursive: true });
     // Windows 10 and newer bring tar along.
@@ -115,7 +135,7 @@ export async function installUpdate(): Promise<string> {
     return version;
   } catch (err) {
     fs.rmSync(part, { recursive: true, force: true });
-    set({ busy: null, error: (err as Error).message });
+    set({ busy: null, progress: null, error: (err as Error).message });
     throw err;
   } finally {
     fs.rmSync(file, { force: true });
