@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
-import type { AppState, EventMsg, FolderEntry, FolderListing, FolderRoot, ProjectView, SettingsView, TermClientMsg } from '../shared/types.ts';
+import type { AppState, ChatClientMsg, EventMsg, FolderEntry, FolderListing, FolderRoot, ProjectView, SettingsView, TermClientMsg } from '../shared/types.ts';
 import { claudeBin, DATA_DIR, DEFAULT_CLAUDE_DIR, DEV, DEV_WEB_PORT, findClaude, FOUND_SHELL, HOOK_TOKEN, HOST, ICON_DIR, PORT, SERVER_MODE, UPLOAD_DIR, WEB_DIST, HOME } from './config.ts';
 import { recordUsage, usageViews } from './usage.ts';
 import { FOUND_TASK_DIR, bringBack, closeTask, connectToken, handOff, pollServer, receiveUpload, resultBundle, resultTranscript, serverInfo, serverView, setServer, startTask, storeToken } from './handoff.ts';
@@ -1103,6 +1103,16 @@ const server = http.createServer(async (req, res) => {
         const ok = await tabs.get(id)!.type(text);
         return json(res, ok ? 200 : 409, ok ? { ok } : { error: 'Der Tab läuft gerade nicht.' });
       }
+      if (parts[3] === 'btw' && method === 'POST') {
+        const body = await readBody(req);
+        const question = String(body.question ?? '').trim();
+        if (!question) return json(res, 400, { error: 'Leere Frage.' });
+        try {
+          return json(res, 200, { answer: await tabs.get(id)!.btw(question) });
+        } catch (err) {
+          return json(res, 502, { error: (err as Error).message });
+        }
+      }
       if (parts[3] === 'screen') return json(res, 200, tabs.get(id)!.screen());
       if (parts[3] === 'mode' && method === 'POST') {
         const body = await readBody(req);
@@ -1176,6 +1186,15 @@ server.on('upgrade', (req, socket, head) => {
       const tab = tabs.get(url.searchParams.get('tab') ?? '');
       if (!tab || (tab.rec.kind !== 'claude' && tab.rec.kind !== 'agy')) return ws.close(4404, 'tab');
       tab.attachChat(ws);
+      ws.on('message', (raw) => {
+        let msg: ChatClientMsg;
+        try {
+          msg = JSON.parse(String(raw));
+        } catch {
+          return;
+        }
+        if (msg?.t === 'older' && typeof msg.cursor === 'string') tab.sendOlder(ws, msg.cursor);
+      });
       ws.on('close', () => tab.detachChat(ws));
       return;
     }

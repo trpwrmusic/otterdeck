@@ -52,6 +52,7 @@ import { accountEffort, encodeProjectDir } from './claudeData.ts';
 import { shareMemory } from './memory.ts';
 import { settings } from './settings.ts';
 import { TranscriptTail } from './transcript.ts';
+import { askClaude } from './claudeOnce.ts';
 import { folderTrustYes, parseLogin, parseMode, parsePrompt, parseSetup, promptSummary, readStepCursor, readSuggestion } from './prompt.ts';
 import { data, newId, save, type ProjectRecord, type TabRecord } from './store.ts';
 
@@ -91,6 +92,35 @@ const STRIP_ENV = new Set([
   'OTTER_TOKEN',
   'OTTER_URL',
 ]);
+
+/** The server's environment without what belongs to the Claude session Otterdeck itself may run in. */
+function baseEnv(): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !STRIP_ENV.has(k)) env[k] = v;
+  return env;
+}
+
+/** Points Claude at an account (its config folder) and, on the server, at the long-lived token. */
+function useAccount(env: Record<string, string>, account: string) {
+  // The default account (~/.claude) keeps its main file at ~/.claude.json, which Claude only
+  // finds when CLAUDE_CONFIG_DIR is unset. Setting it would make Claude look inside the folder
+  // and start its first-run setup.
+  if (path.resolve(account).toLowerCase() === path.join(HOME, '.claude').toLowerCase()) delete env.CLAUDE_CONFIG_DIR;
+  else env.CLAUDE_CONFIG_DIR = account;
+  // On the server Claude signs in with the long-lived token instead of a login that expires.
+  if (SERVER_MODE && !env.CLAUDE_CONFIG_DIR) {
+    try {
+      const token = fs.readFileSync(CLAUDE_TOKEN_FILE, 'utf8').trim();
+      if (token) env.CLAUDE_CODE_OAUTH_TOKEN = token;
+    } catch {}
+  }
+  return env;
+}
+
+const BTW_NOTE =
+  'Das ist eine Nebenfrage (/btw) zum laufenden Gespräch, gestellt während die eigentliche Arbeit weiterläuft. ' +
+  'Antworte kurz und direkt aus dem, was im Gespräch steht und was du weißt. Du hast hier keine Werkzeuge; ' +
+  'setz die Arbeit nicht fort und kündige nichts an.';
 
 class Tab {
   rec: TabRecord;
@@ -312,8 +342,7 @@ class Tab {
     // (only for the project's own folder, not the fallback when it is missing).
     this.autoTrust = cwd === project.path;
 
-    const env: Record<string, string> = {};
-    for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !STRIP_ENV.has(k)) env[k] = v;
+    const env = baseEnv();
     env.COLORTERM = 'truecolor';
     env.OTTER_TAB = this.rec.id;
     env.OTTER_TOKEN = HOOK_TOKEN;
@@ -324,19 +353,8 @@ class Tab {
     if (this.rec.kind === 'claude') {
       const account = this.rec.account || project.account || DEFAULT_CLAUDE_DIR;
       this.rec.account = account;
-      // The default account (~/.claude) keeps its main file at ~/.claude.json, which Claude only
-      // finds when CLAUDE_CONFIG_DIR is unset. Setting it would make Claude look inside the folder
-      // and start its first-run setup.
-      if (path.resolve(account).toLowerCase() === path.join(HOME, '.claude').toLowerCase()) delete env.CLAUDE_CONFIG_DIR;
-      else env.CLAUDE_CONFIG_DIR = account;
+      useAccount(env, account);
       shareMemory(project.path, account);
-      // On the server Claude signs in with the long-lived token instead of a login that expires.
-      if (SERVER_MODE && !env.CLAUDE_CONFIG_DIR) {
-        try {
-          const token = fs.readFileSync(CLAUDE_TOKEN_FILE, 'utf8').trim();
-          if (token) env.CLAUDE_CODE_OAUTH_TOKEN = token;
-        } catch {}
-      }
       // The uploads folder comes through HOOK_SETTINGS (permissions.additionalDirectories), see hooks.ts.
       args = ['--settings', HOOK_SETTINGS, '--append-system-prompt', CHAT_NOTE];
       // Extra arguments from the settings; for tests e.g. OTTER_CLAUDE_ARGS="--permission-mode default".
@@ -504,9 +522,38 @@ class Tab {
   attachChat(ws: WebSocket) {
     this.chatClients.add(ws);
     if (!this.chat) this.openChat();
-    this.sendChat(ws, { t: 'reset', items: this.chat?.list() ?? [], truncated: !!this.chat?.truncated });
+    this.sendReset(ws);
     // A dormant tab starts when you look at it, in either view.
     if (!this.proc && this.status === 'dormant') this.start();
+  }
+
+  /**
+   * "/btw": a side question about this conversation. A copy of it answers (no tools, nothing saved),
+   * so Claude keeps working undisturbed and the question doesn't end up in the conversation.
+   */
+  async btw(question: string): Promise<string> {
+    const project = this.project;
+    if (this.rec.kind !== 'claude' || !project) throw new Error('Nebenbei fragen geht nur in Claude-Chats.');
+    const env = useAccount(baseEnv(), this.rec.account || project.account || DEFAULT_CLAUDE_DIR);
+    const args = ['--tools', '', '--no-session-persistence', '--strict-mcp-config', '--setting-sources', 'project', '--append-system-prompt', BTW_NOTE];
+    const file = this.transcriptFile();
+    if (this.rec.claudeSessionId && file && fs.existsSync(file)) args.push('--resume', this.rec.claudeSessionId, '--fork-session');
+    if (this.rec.model) args.push('--model', this.rec.model);
+    const cwd = fs.existsSync(project.path) ? project.path : HOME;
+    const j = await askClaude({ args, input: question, cwd, env, timeout: 4 * 60_000 });
+    return String(j?.result ?? '').trim() || 'Claude hat nichts geantwortet.';
+  }
+
+  private sendReset(ws: WebSocket) {
+    const items = this.chat?.list() ?? [];
+    this.sendChat(ws, { t: 'reset', items, older: this.chat?.olderCursor() ?? null });
+  }
+
+  /** The chat view scrolled to the top of a long chat: the part before it. */
+  sendOlder(ws: WebSocket, cursor: string) {
+    if (!this.chat) return this.sendChat(ws, { t: 'older', items: [], cursor: null, asked: cursor });
+    const r = this.chat.older(cursor);
+    this.sendChat(ws, { t: 'older', items: r.items, cursor: r.cursor, asked: cursor });
   }
 
   detachChat(ws: WebSocket) {
@@ -540,7 +587,7 @@ class Tab {
     if (!this.chatClients.size) return;
     this.closeChat();
     this.openChat();
-    for (const ws of this.chatClients) this.sendChat(ws, { t: 'reset', items: this.chat?.list() ?? [], truncated: !!this.chat?.truncated });
+    for (const ws of this.chatClients) this.sendReset(ws);
   }
 
   /**

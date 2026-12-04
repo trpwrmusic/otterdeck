@@ -129,6 +129,9 @@ Jeder Claude-Tab lässt sich zwischen **Terminal** und **Chat** umschalten (Kopf
 - Die aktuelle Aufgabenliste steht als Karte da.
 - Fragt Claude um Erlaubnis, gibt es „Erlauben“ und „Ablehnen“; für alles andere „Im Terminal antworten“.
 - Nachrichten werden getippt, nicht eingefügt: Eingefügter Text käme bei Claude als fremdes Material an.
+- Lange Chats zeigen zuerst ihr Ende (die letzten 3 MB des Transkripts); beim Hochscrollen kommt der Teil davor dazu, Stück für Stück bis zum Anfang.
+- `/` öffnet die Befehle: zuerst die wichtigsten von Claude Code, dann Skills und eigene Befehle. Befehle, die Claude Code als Dialog zeigt (`/context`, `/model` …), sind mit „Terminal“ markiert und schalten nach dem Senden ins Terminal. Skills tragen eine kurze deutsche Beschreibung und, wo ihre Beschreibung es klar sagt, wann sie genutzt werden; beides schreibt Claude (Haiku) einmal im Hintergrund (`skill-hints.json` im Datenordner).
+- `/btw <Frage>` fragt nebenbei, ohne Claude zu unterbrechen: Eine Kopie des Gesprächs antwortet (`claude -p --resume … --fork-session`, ohne Werkzeuge, nichts wird gespeichert). Die Antwort steht über dem Eingabefeld und gehört nicht zum Gespräch.
 
 Zum Testen von Rückfragen: Testserver mit `OTTER_CLAUDE_ARGS="--permission-mode default"` starten.
 

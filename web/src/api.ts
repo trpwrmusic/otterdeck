@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type {
+  SlashCommand,
   AppPref,
   AppsView,
   AppState,
@@ -119,8 +120,8 @@ export const api = {
   models: () => call<Record<Provider, ModelChoice[]>>('GET', '/api/models'),
   setModel: (id: string, model: string) => call('POST', `/api/tabs/${id}/model`, { model }),
   sendToTab: (id: string, text: string, lead?: string) => call('POST', `/api/tabs/${id}/send`, { text, lead }),
-  commands: (projectId: string, tabId: string) =>
-    call<{ name: string; description: string; source: string }[]>('GET', `/api/projects/${projectId}/commands?tab=${tabId}`),
+  commands: (projectId: string, tabId: string) => call<SlashCommand[]>('GET', `/api/projects/${projectId}/commands?tab=${tabId}`),
+  btw: (tabId: string, question: string) => call<{ answer: string }>('POST', `/api/tabs/${tabId}/btw`, { question }),
   typeToTab: (id: string, text: string) => call('POST', `/api/tabs/${id}/type`, { text }),
   uploadUrl: (path: string) => '/api/uploads/file?path=' + encodeURIComponent(path),
   /** A local picture Claude shows (server allows only images in projects, uploads and temp). */

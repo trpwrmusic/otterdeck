@@ -1,8 +1,9 @@
 // Reads what Claude Code itself keeps on disk: accounts, past conversations, folders you used it in.
 import fs from 'node:fs';
 import path from 'node:path';
-import type { AccountView, Chat, Conversation, Suggestion } from '../shared/types.ts';
+import type { AccountView, Chat, Conversation, SlashCommand, Suggestion } from '../shared/types.ts';
 import { DEFAULT_CLAUDE_DIR, HOME } from './config.ts';
+import { fillHints, hintFor } from './skillHints.ts';
 
 /** Claude Code's folder name for a project path: every non-alphanumeric char becomes "-". */
 export const encodeProjectDir = (p: string) => path.resolve(p).replace(/[^a-zA-Z0-9]/g, '-');
@@ -316,78 +317,102 @@ export function conversations(projectPath: string, limit = 9): Conversation[] {
 
 // ---------- slash commands for the chat box ----------
 
-export interface SlashCommand {
-  name: string;
-  description: string;
-  source: 'eingebaut' | 'Skill' | 'Projekt' | 'Eigener Befehl';
-}
-
-const BUILT_IN: [string, string][] = [
-  ['clear', 'Neues Gespräch beginnen'],
-  ['compact', 'Gespräch verdichten, um Platz zu schaffen'],
-  ['model', 'Modell wechseln'],
-  ['resume', 'Früheres Gespräch fortsetzen'],
-  ['context', 'Zeigen, wie voll der Kontext ist'],
-  ['usage', 'Verbrauch und Limits des Plans'],
-  ['memory', 'Erinnerungen und CLAUDE.md bearbeiten'],
-  ['review', 'Änderungen prüfen lassen'],
-  ['init', 'CLAUDE.md für dieses Projekt anlegen'],
-  ['agents', 'Agenten verwalten'],
-  ['mcp', 'MCP-Server verwalten'],
-  ['permissions', 'Berechtigungen ansehen und ändern'],
-  ['rewind', 'Zu einem früheren Stand zurückspringen'],
-  ['export', 'Gespräch exportieren'],
-  ['config', 'Einstellungen öffnen'],
-  ['help', 'Hilfe zu Claude Code'],
+const BUILT_IN: { name: string; description: string; args?: string; terminal?: boolean }[] = [
+  // Answered in the chat (or they change the conversation itself).
+  { name: 'btw', description: 'Nebenbei fragen, ohne Claude zu unterbrechen', args: '<Frage>' },
+  { name: 'compact', description: 'Gespräch zusammenfassen, um Platz im Kontext zu schaffen', args: '[Anweisungen]' },
+  { name: 'clear', description: 'Neues Gespräch beginnen, das alte bleibt erhalten' },
+  { name: 'plan', description: 'Plan-Modus einschalten: erst planen, dann umsetzen', args: '[Aufgabe]' },
+  { name: 'goal', description: 'Ziel setzen, das Claude vor dem Aufhören prüft', args: '<Bedingung>' },
+  { name: 'effort', description: 'Denkaufwand einstellen', args: '<low|medium|high|xhigh|max>' },
+  { name: 'fast', description: 'Schnellmodus ein- oder ausschalten' },
+  { name: 'rename', description: 'Gespräch umbenennen', args: '<Name>' },
+  { name: 'branch', description: 'Gespräch an dieser Stelle abzweigen', args: '[Name]' },
+  { name: 'add-dir', description: 'Weiteren Ordner für Claude freigeben', args: '<Pfad>' },
+  { name: 'init', description: 'CLAUDE.md für dieses Projekt anlegen' },
+  // Claude Code shows these as a dialog in the terminal.
+  { name: 'context', description: 'Zeigen, was den Kontext füllt', terminal: true },
+  { name: 'usage', description: 'Verbrauch, Kosten und Limits des Plans', terminal: true },
+  { name: 'model', description: 'Modell wechseln', terminal: true },
+  { name: 'rewind', description: 'Zu einem früheren Stand zurückspringen', terminal: true },
+  { name: 'resume', description: 'Früheres Gespräch fortsetzen', terminal: true },
+  { name: 'tasks', description: 'Hintergrund-Arbeit dieser Sitzung ansehen', terminal: true },
+  { name: 'memory', description: 'CLAUDE.md und Erinnerungen bearbeiten', terminal: true },
+  { name: 'mcp', description: 'MCP-Server verwalten', terminal: true },
+  { name: 'permissions', description: 'Erlaubte und verbotene Werkzeuge', terminal: true },
+  { name: 'status', description: 'Version, Konto, Modell und Warnungen', terminal: true },
+  { name: 'doctor', description: 'Installation von Claude Code prüfen', terminal: true },
+  { name: 'export', description: 'Gespräch in eine Datei exportieren', terminal: true },
+  { name: 'hooks', description: 'Hooks ansehen', terminal: true },
+  { name: 'plugin', description: 'Plugins verwalten', terminal: true },
+  { name: 'config', description: 'Einstellungen von Claude Code öffnen', terminal: true },
+  { name: 'login', description: 'Anmelden oder Konto wechseln', terminal: true },
+  { name: 'help', description: 'Hilfe und alle Befehle', terminal: true },
 ];
 
+/** The description from a skill's or command's frontmatter (or its first line), whole. */
 function frontmatterDescription(file: string): string {
   try {
-    const text = fs.readFileSync(file, 'utf8').slice(0, 4000);
+    const text = fs.readFileSync(file, 'utf8').slice(0, 6000);
     const fm = text.match(/^---\r?\n([\s\S]*?)\r?\n---/);
     const body = fm ? fm[1] : '';
     const m = body.match(/^description:\s*(?:>-?|\|-?)?\s*\r?\n?([\s\S]*?)(?:\r?\n[a-z_-]+:|$)/im);
     const d = (m?.[1] ?? '').replace(/^["']|["']$/g, '').replace(/\s+/g, ' ').trim();
-    if (d) return d.length > 110 ? d.slice(0, 109) + '…' : d;
+    if (d) return d.slice(0, 1500);
     const first = text.replace(/^---[\s\S]*?---/, '').split('\n').find((l) => l.trim() && !l.startsWith('#'));
-    return (first ?? '').trim().slice(0, 110);
+    return (first ?? '').trim().slice(0, 300);
   } catch {
     return '';
   }
 }
 
-function listCommands(dir: string, source: SlashCommand['source']): SlashCommand[] {
-  const out: SlashCommand[] = [];
+type Found = { name: string; raw: string; source: SlashCommand['source'] };
+
+function listCommands(dir: string, source: SlashCommand['source']): Found[] {
+  const out: Found[] = [];
   try {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (e.isFile() && e.name.endsWith('.md')) out.push({ name: e.name.slice(0, -3), description: frontmatterDescription(path.join(dir, e.name)), source });
+      if (e.isFile() && e.name.endsWith('.md')) out.push({ name: e.name.slice(0, -3), raw: frontmatterDescription(path.join(dir, e.name)), source });
     }
   } catch {}
   return out;
 }
 
-function listSkills(dir: string, source: SlashCommand['source']): SlashCommand[] {
-  const out: SlashCommand[] = [];
+function listSkills(dir: string, source: SlashCommand['source']): Found[] {
+  const out: Found[] = [];
   try {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const file = path.join(dir, e.name, 'SKILL.md');
-      if (e.isDirectory() && fs.existsSync(file)) out.push({ name: e.name, description: frontmatterDescription(file), source });
+      if (e.isDirectory() && fs.existsSync(file)) out.push({ name: e.name, raw: frontmatterDescription(file), source });
     }
   } catch {}
   return out;
 }
 
-/** Everything you can type after "/" in a project: Claude's own commands, your skills and commands, the project's. */
+const clipLine = (s: string, n = 110) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);
+
+/**
+ * Everything you can type after "/" in a project: Claude's own commands first (the important ones),
+ * then the project's, your own commands and skills. Skills and commands carry a short German hint
+ * of what they do and when they are used, once Claude has written it (skillHints.ts).
+ */
 export function slashCommands(projectPath: string, accountDir: string): SlashCommand[] {
-  const all = [
+  const found = [
     ...listCommands(path.join(projectPath, '.claude', 'commands'), 'Projekt'),
     ...listSkills(path.join(projectPath, '.claude', 'skills'), 'Projekt'),
     ...listCommands(path.join(accountDir, 'commands'), 'Eigener Befehl'),
     ...listSkills(path.join(accountDir, 'skills'), 'Skill'),
-    ...BUILT_IN.map(([name, description]) => ({ name, description, source: 'eingebaut' as const })),
   ];
   const seen = new Set<string>();
-  return all.filter((c) => !seen.has(c.name) && seen.add(c.name));
+  const own = found.filter((c) => !seen.has(c.name) && seen.add(c.name));
+  fillHints(own);
+  const mine: SlashCommand[] = own.map((c) => {
+    const h = hintFor(c.name, c.raw);
+    return { name: c.name, description: h?.what || clipLine(c.raw), source: c.source, ...(h?.when ? { when: h.when } : {}) };
+  });
+  // A skill or command of yours with the name of a built-in one replaces it in Claude Code too.
+  const builtIn = BUILT_IN.filter((b) => !seen.has(b.name)).map((b) => ({ ...b, source: 'eingebaut' as const }));
+  return [...builtIn, ...mine];
 }
 
 /** When a chat in this folder last changed (newest transcript, any account), or null. */

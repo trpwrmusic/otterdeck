@@ -2,13 +2,13 @@
 // projects for them. Nothing changes until you take the suggestion (applyChatSort): then folders
 // become projects, chats from the home folder get a topic folder of their own, and chats are
 // copied (never moved) into the project they belong to.
-import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { Chat, ChatSortPlan, ChatSortProject } from '../shared/types.ts';
 import { allChats, attachChat, encodeProjectDir } from './claudeData.ts';
-import { HOME, claudeBin } from './config.ts';
+import { askClaude } from './claudeOnce.ts';
+import { HOME } from './config.ts';
 import { newId, samePath, type ProjectRecord } from './store.ts';
 
 /** How many of the newest chats Claude gets to see. */
@@ -68,37 +68,27 @@ Chats:
 ${list}`;
 }
 
-function runClaude(text: string): Promise<any> {
-  return new Promise((resolve, reject) => {
-    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'otter-sort-'));
-    const child = execFile(
-      claudeBin(),
+async function runClaude(text: string): Promise<any> {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'otter-sort-'));
+  try {
+    const j = await askClaude({
       // No tools, no sessions saved, no MCP servers, no hooks from the user's settings: just the answer.
-      ['-p', '--output-format', 'json', '--json-schema', JSON.stringify(SCHEMA), '--model', 'sonnet', '--tools', '', '--no-session-persistence', '--strict-mcp-config', '--setting-sources', 'project'],
-      { cwd, timeout: 5 * 60_000, maxBuffer: 16 * 1024 * 1024, windowsHide: true },
-      (err, out, stderr) => {
-        fs.rmSync(cwd, { recursive: true, force: true });
-        let j: any = null;
-        try {
-          j = JSON.parse(String(out));
-        } catch {}
-        if (j?.is_error || (err && !j)) {
-          const why = String(j?.result ?? stderr ?? err?.message ?? '').trim().split('\n').pop() || 'unbekannter Fehler';
-          return reject(new Error(/login|auth|401/i.test(why) ? 'Claude ist auf diesem Computer noch nicht angemeldet. Starte einmal einen Chat und melde dich an.' : `Claude konnte nicht antworten: ${why}`));
-        }
-        let plan = j?.structured_output;
-        if (!plan && typeof j?.result === 'string') {
-          const m = j.result.match(/\{[\s\S]*\}/);
-          try {
-            plan = m ? JSON.parse(m[0]) : null;
-          } catch {}
-        }
-        if (!plan || !Array.isArray(plan.projects)) return reject(new Error('Claudes Antwort ließ sich nicht lesen. Versuch es noch einmal.'));
-        resolve(plan);
-      },
-    );
-    child.stdin?.end(text);
-  });
+      args: ['--json-schema', JSON.stringify(SCHEMA), '--model', 'sonnet', '--tools', '', '--no-session-persistence', '--strict-mcp-config', '--setting-sources', 'project'],
+      input: text,
+      cwd,
+    });
+    let plan = j?.structured_output;
+    if (!plan && typeof j?.result === 'string') {
+      const m = j.result.match(/\{[\s\S]*\}/);
+      try {
+        plan = m ? JSON.parse(m[0]) : null;
+      } catch {}
+    }
+    if (!plan || !Array.isArray(plan.projects)) throw new Error('Claudes Antwort ließ sich nicht lesen. Versuch es noch einmal.');
+    return plan;
+  } finally {
+    fs.rmSync(cwd, { recursive: true, force: true });
+  }
 }
 
 /** Asks Claude for a suggestion. Leaves out what is already sorted, so only changes come back. */

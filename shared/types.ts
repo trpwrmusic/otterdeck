@@ -456,8 +456,27 @@ export type ChatItem =
   | { id: string; k: 'shell'; cmd: string; out: string | null; err: string; at: number };
 
 export type ChatServerMsg =
-  | { t: 'reset'; items: ChatItem[]; truncated: boolean }
-  | { t: 'upsert'; items: ChatItem[] };
+  /** older: cursor for the items before these (a long chat), null when they are all there. */
+  | { t: 'reset'; items: ChatItem[]; older: string | null }
+  | { t: 'upsert'; items: ChatItem[] }
+  /** Answer to ChatClientMsg "older": items to put in front, and the next cursor. */
+  | { t: 'older'; items: ChatItem[]; cursor: string | null; asked: string };
+
+/** Something to type after "/" in the chat box. */
+export interface SlashCommand {
+  name: string;
+  description: string;
+  source: 'eingebaut' | 'Skill' | 'Projekt' | 'Eigener Befehl';
+  /** What goes after it, e.g. "<Frage>". */
+  args?: string;
+  /** When it is used (skills, own commands); only where their description says so clearly. */
+  when?: string;
+  /** Claude Code shows its result as a dialog in the terminal, not in the chat. */
+  terminal?: boolean;
+}
+
+/** Messages from the chat view on /ws/chat */
+export type ChatClientMsg = { t: 'older'; cursor: string };
 
 /** Messages on /ws/events */
 export type EventMsg = { t: 'state'; state: AppState } | { t: 'changes'; projectId: string } | { t: 'toast'; text: string };

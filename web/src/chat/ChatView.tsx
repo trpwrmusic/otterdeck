@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, Brain, CheckCheck, ChevronRight, Clock, Sparkles, FileText, ImageIcon, Plus, Square, SquareTerminal, X } from 'lucide-react';
-import type { ChatItem, ChatServerMsg, TabView } from '../../../shared/types';
+import { ArrowUp, Brain, CheckCheck, ChevronRight, Clock, Sparkles, FileText, ImageIcon, MessageCircleQuestion, Plus, Square, SquareTerminal, X } from 'lucide-react';
+import type { ChatClientMsg, ChatItem, ChatServerMsg, SlashCommand, TabView } from '../../../shared/types';
 import { api, chatUrl, usePersisted } from '../api';
 import { handleCopyClick, renderMarkdown } from './markdown';
 import { ChatTab, useImageViewer } from './ImageViewer';
@@ -124,7 +124,13 @@ interface Props {
 
 export function ChatView({ tab, onShowTerminal }: Props) {
   const [items, setItems] = useState<ChatItem[]>([]);
-  const [truncated, setTruncated] = useState(false);
+  /** A long chat: cursor for the part before what is shown (loaded when you scroll to the top). */
+  const [older, setOlder] = useState<string | null>(null);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const askedOlder = useRef<string | null>(null);
+  const chatWs = useRef<WebSocket | null>(null);
+  /** Scroll height and position before older items went in front, to keep your place. */
+  const keepScroll = useRef<{ height: number; top: number } | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [draft, setDraft] = usePersisted(`otter.draft.${tab.id}`, '');
   // Bash mode like in Claude Code: a "!" typed first turns the box purple and disappears into the
@@ -139,7 +145,10 @@ export function ChatView({ tab, onShowTerminal }: Props) {
   const stick = useRef(true);
   const input = useRef<HTMLTextAreaElement>(null);
   const narrow = useNarrow();
-  const [commands, setCommands] = useState<{ name: string; description: string; source: string }[]>([]);
+  const [commands, setCommands] = useState<SlashCommand[]>([]);
+  /** "/btw": the side question of each tab and its answer (not part of the conversation). */
+  const [btw, setBtw] = useState<Record<string, { q: string; a: string | null; err: string | null; at: number }>>({});
+  const slashBox = useRef<HTMLDivElement>(null);
   const [slashSel, setSlashSel] = useState(0);
   const [slashClosed, setSlashClosed] = useState(false);
 
@@ -154,9 +163,13 @@ export function ChatView({ tab, onShowTerminal }: Props) {
     if (slashQuery === null) return [];
     const starts = commands.filter((c) => c.name.toLowerCase().startsWith(slashQuery));
     const contains = commands.filter((c) => !c.name.toLowerCase().startsWith(slashQuery) && c.name.toLowerCase().includes(slashQuery));
-    return [...starts, ...contains].slice(0, 8);
+    return [...starts, ...contains].slice(0, 40);
   }, [commands, slashQuery]);
   useEffect(() => setSlashSel(0), [slashQuery]);
+  // The menu scrolls: keep the chosen one in view (arrow keys).
+  useEffect(() => {
+    slashBox.current?.querySelector('.slash-item.sel')?.scrollIntoView({ block: 'nearest' });
+  }, [slashSel, slashList]);
   useEffect(() => {
     if (!draft.startsWith('/')) setSlashClosed(false);
   }, [draft]);
@@ -173,12 +186,31 @@ export function ChatView({ tab, onShowTerminal }: Props) {
     let order: string[] = [];
     const connect = () => {
       ws = new WebSocket(chatUrl(tab.id));
+      chatWs.current = ws;
       ws.onmessage = (e) => {
         const msg = JSON.parse(e.data) as ChatServerMsg;
+        if (msg.t === 'older') {
+          if (msg.asked !== askedOlder.current) return; // from before a reset
+          askedOlder.current = null;
+          const front = msg.items.filter((it) => !map.has(it.id));
+          for (const it of front) map.set(it.id, it);
+          order = [...front.map((it) => it.id), ...order];
+          // Your messages waiting to show up are counted against all of yours: the older ones don't count.
+          const added = countMine(front);
+          if (added) for (const [k, v] of pendingBase.current) pendingBase.current.set(k, v + added);
+          const el = scroller.current;
+          if (el && front.length) keepScroll.current = { height: el.scrollHeight, top: el.scrollTop };
+          setOlder(msg.cursor);
+          setLoadingOlder(false);
+          setItems(order.map((id) => map.get(id)!));
+          return;
+        }
         if (msg.t === 'reset') {
           map.clear();
           order = [];
-          setTruncated(msg.truncated);
+          askedOlder.current = null;
+          setOlder(msg.older);
+          setLoadingOlder(false);
         }
         for (const it of msg.items) {
           if (!map.has(it.id)) order.push(it.id);
@@ -196,6 +228,7 @@ export function ChatView({ tab, onShowTerminal }: Props) {
     return () => {
       closed = true;
       clearTimeout(retry);
+      chatWs.current = null;
       ws?.close();
     };
   }, [tab.id]);
@@ -227,11 +260,30 @@ export function ChatView({ tab, onShowTerminal }: Props) {
     if (left.length !== pending.length) setPending(left);
   }, [items, pending]);
 
-  // Stay at the bottom while new things arrive, unless you scrolled up.
+  // Stay at the bottom while new things arrive, unless you scrolled up. Older items put in front
+  // keep what you were reading in place.
   useLayoutEffect(() => {
     const el = scroller.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
+    if (!el) return;
+    const keep = keepScroll.current;
+    keepScroll.current = null;
+    if (keep) el.scrollTop = keep.top + (el.scrollHeight - keep.height);
+    else if (stick.current) el.scrollTop = el.scrollHeight;
   }, [items, pending, tab.status, tab.question]);
+
+  /** Near the top of a long chat: ask for the part before it. */
+  const loadOlder = () => {
+    const ws = chatWs.current;
+    if (!older || askedOlder.current || ws?.readyState !== WebSocket.OPEN) return;
+    askedOlder.current = older;
+    setLoadingOlder(true);
+    ws.send(JSON.stringify({ t: 'older', cursor: older } satisfies ChatClientMsg));
+  };
+  // Also when what is there doesn't fill the view yet, or you are already at the top.
+  useEffect(() => {
+    const el = scroller.current;
+    if (el && older && !loadingOlder && el.scrollTop < 600) loadOlder();
+  }, [older, loadingOlder, items]);
 
   // Desktop: the chat opens ready to type. Phone/tablet: no focus, or the keyboard pops up every
   // time a chat is opened (touch screens without a mouse).
@@ -311,6 +363,20 @@ export function ChatView({ tab, onShowTerminal }: Props) {
       }
       return;
     }
+    const side = tab.kind === 'claude' ? /^\/btw(?:\s+([\s\S]*))?$/.exec(words) : null;
+    if (side) {
+      const q = (side[1] ?? '').trim();
+      if (!q) return;
+      const at = Date.now();
+      setBtw((m) => ({ ...m, [tab.id]: { q, a: null, err: null, at } }));
+      setDraft('');
+      const id = tab.id;
+      // Only the newest question of a tab gets its answer shown.
+      const done = (patch: { a?: string; err?: string }) =>
+        setBtw((m) => (m[id]?.at === at ? { ...m, [id]: { ...m[id], a: patch.a ?? null, err: patch.err ?? null } } : m));
+      api.btw(id, q).then((r) => done({ a: r.answer }), (e) => done({ err: (e as Error).message }));
+      return;
+    }
     if ((!words && !ready.length) || uploading) return;
     // Claude reads the attached files itself; the paths go into the message as plain text.
     const text = ready.length
@@ -323,12 +389,16 @@ export function ChatView({ tab, onShowTerminal }: Props) {
     stick.current = true;
     try {
       await api.typeToTab(tab.id, text);
+      // Commands Claude Code answers with a dialog: that dialog is in the terminal.
+      const cmd = /^\/([^\s]+)/.exec(text)?.[1];
+      if (cmd && commands.some((c) => c.name === cmd && c.terminal)) onShowTerminal();
     } catch {
       setPending((p) => p.filter((x) => x !== text));
       setDraft(words);
       setFiles(ready);
     }
   };
+  const side = btw[tab.id];
 
   return (
     <div
@@ -365,11 +435,16 @@ export function ChatView({ tab, onShowTerminal }: Props) {
         onScroll={(e) => {
           const el = e.currentTarget;
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+          if (el.scrollTop < 600) loadOlder();
         }}
       >
         <div className="chat-inner">
           <ChatTab.Provider value={tab.id}>
-          {truncated && <div className="chat-note">Frühere Teile dieses Gesprächs stehen im Terminal.</div>}
+          {older && (
+            <div className="chat-older" role="status">
+              <span className="mark working" style={{ width: 12, height: 12 }} /> Ältere Nachrichten werden geladen
+            </div>
+          )}
           {loaded && !items.length && !pending.length && (
             <div className={`chat-starting${tab.status === 'starting' ? '' : ' ready'}`} role="status">
               <span className="chat-starting-mark"><Sparkles size={22} /></span>
@@ -466,22 +541,56 @@ export function ChatView({ tab, onShowTerminal }: Props) {
 
       <div className="composer-wrap">
         {slashList.length > 0 && (
-          <div className="slash" role="listbox">
+          <div className="slash" role="listbox" ref={slashBox}>
             {slashList.map((c, i) => (
               <button
                 key={c.name}
-                className={`slash-item${i === slashSel ? ' sel' : ''}`}
+                className={`slash-item${i === slashSel ? ' sel' : ''}${c.when ? ' two' : ''}`}
                 onMouseMove={() => setSlashSel(i)}
                 onMouseDown={(e) => {
                   e.preventDefault();
                   pickSlash(c.name);
                 }}
               >
-                <span className="slash-name">/{c.name}</span>
-                <span className="slash-desc">{c.description}</span>
-                <span className="slash-src">{c.source}</span>
+                <span className="slash-line">
+                  <span className="slash-name">
+                    /{c.name}
+                    {c.args && <span className="slash-args"> {c.args}</span>}
+                  </span>
+                  <span className="slash-desc">{c.description}</span>
+                  <span className={`slash-src${c.terminal ? ' term' : ''}`}>
+                    {c.terminal ? (
+                      <>
+                        <SquareTerminal size={12} /> Terminal
+                      </>
+                    ) : c.source === 'eingebaut' ? null : (
+                      c.source
+                    )}
+                  </span>
+                </span>
+                {c.when && <span className="slash-when">{c.when}</span>}
               </button>
             ))}
+          </div>
+        )}
+        {side && (
+          <div className="btw-card" role="status">
+            <div className="btw-head">
+              <MessageCircleQuestion size={15} />
+              <span className="btw-q">{side.q}</span>
+              <button className="btw-close" title="Schließen" onClick={() => setBtw(({ [tab.id]: _, ...rest }) => rest)}>
+                <X size={14} />
+              </button>
+            </div>
+            {side.a !== null ? (
+              <div className="md btw-a" dangerouslySetInnerHTML={{ __html: renderMarkdown(side.a) }} />
+            ) : side.err ? (
+              <div className="btw-err">{side.err}</div>
+            ) : (
+              <div className="btw-wait">
+                <span className="mark working" style={{ width: 12, height: 12 }} /> Claude antwortet nebenbei, die Arbeit läuft weiter
+              </div>
+            )}
           </div>
         )}
         <AgentTray key={tab.id} items={items} running={running} busy={running || tab.status === 'waiting'} />

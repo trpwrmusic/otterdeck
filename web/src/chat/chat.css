@@ -17,6 +17,18 @@
   flex: 1;
   overflow-y: auto;
   user-select: text;
+  /* Older items go in front by script, which keeps your place itself. */
+  overflow-anchor: none;
+}
+.chat-older {
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-3);
+  padding: 6px 12px;
 }
 .chat-inner {
   max-width: 820px;
