@@ -371,7 +371,16 @@ export function ChatView({ tab, onShowTerminal }: Props) {
           <ChatTab.Provider value={tab.id}>
           {truncated && <div className="chat-note">Frühere Teile dieses Gesprächs stehen im Terminal.</div>}
           {loaded && !items.length && !pending.length && (
-            <div className="chat-empty">{tab.status === 'starting' ? 'Claude startet …' : 'Schreib Claude, was zu tun ist.'}</div>
+            tab.status === 'starting' ? (
+              <div className="chat-starting" role="status">
+                <span className="chat-starting-mark"><Sparkles size={22} /></span>
+                <strong>Claude startet</strong>
+                <span className="chat-starting-sub">Gleich kannst du loslegen</span>
+                <span className="chat-starting-dots" aria-hidden><i /><i /><i /></span>
+              </div>
+            ) : (
+              <div className="chat-empty">Schreib Claude, was zu tun ist.</div>
+            )
           )}
           {blocks.map((b, i) => (
             <Fragment key={b.k === 'item' ? b.item.id : b.k === 'steps' ? b.tools[0].id : b.tool.id}>
