@@ -371,16 +371,16 @@ export function ChatView({ tab, onShowTerminal }: Props) {
           <ChatTab.Provider value={tab.id}>
           {truncated && <div className="chat-note">Frühere Teile dieses Gesprächs stehen im Terminal.</div>}
           {loaded && !items.length && !pending.length && (
-            tab.status === 'starting' ? (
-              <div className="chat-starting" role="status">
-                <span className="chat-starting-mark"><Sparkles size={22} /></span>
-                <strong>Claude startet</strong>
-                <span className="chat-starting-sub">Gleich kannst du loslegen</span>
-                <span className="chat-starting-dots" aria-hidden><i /><i /><i /></span>
-              </div>
-            ) : (
-              <div className="chat-empty">Schreib Claude, was zu tun ist.</div>
-            )
+            <div className={`chat-starting${tab.status === 'starting' ? '' : ' ready'}`} role="status">
+              <span className="chat-starting-mark"><Sparkles size={22} /></span>
+              <strong key={tab.status === 'starting' ? 's' : 'r'} className="chat-starting-swap">
+                {tab.status === 'starting' ? 'Claude startet' : 'Claude ist bereit'}
+              </strong>
+              <span key={tab.status === 'starting' ? 's2' : 'r2'} className="chat-starting-sub chat-starting-swap">
+                {tab.status === 'starting' ? 'Gleich kannst du loslegen' : 'Schreib Claude, was zu tun ist.'}
+              </span>
+              <span className="chat-starting-dots" aria-hidden><i /><i /><i /></span>
+            </div>
           )}
           {blocks.map((b, i) => (
             <Fragment key={b.k === 'item' ? b.item.id : b.k === 'steps' ? b.tools[0].id : b.tool.id}>
