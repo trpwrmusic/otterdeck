@@ -16,7 +16,7 @@ Linux (läuft als systemd-Benutzerdienst, ohne root):
 curl -fsSL https://raw.githubusercontent.com/trpwrmusic/otterdeck/master/install.sh | bash
 ```
 
-Der Installer bringt ein eigenes Node.js mit und legt alles in einen Ordner (`%LOCALAPPDATA%\Programs\Otterdeck` bzw. `~/.local/lib/otterdeck`): `node`, `versions\<version>` und `current` (die Version, die startet). Unter Windows kommen ein Startmenü-Eintrag und der Befehl `otter` dazu. Nochmal ausführen aktualisiert. Beim ersten Start führt eine Einrichtung durch Rolle, Claude Code und Zugriff von anderen Geräten.
+Der Installer bringt ein eigenes Node.js mit und legt alles in einen Ordner (`%LOCALAPPDATA%\Programs\Otterdeck` bzw. `~/.local/lib/otterdeck`): `node`, `versions\<version>` und `current` (die Version, die startet). Unter Windows kommen ein Startmenü-Eintrag und der Befehl `otter` dazu. Nochmal ausführen aktualisiert. Beim ersten Start führt eine Einrichtung durch Rolle, Claude Code, deine bisherigen Chats (Claude schlägt Projekte nach Ordner und Thema vor, angelegt wird erst nach deiner Zustimmung), die Ansicht von Code-Änderungen und Zugriff von anderen Geräten.
 
 Optionen als Umgebungsvariablen vor dem Aufruf: `OTTER_VERSION`, `OTTER_INSTALL_DIR`, `OTTER_BUNDLE` (lokales Paket), unter Linux `OTTER_ROLE=server|desktop` (Standard: Server, wenn kein Desktop läuft).
 

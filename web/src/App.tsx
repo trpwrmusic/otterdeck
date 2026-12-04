@@ -16,6 +16,7 @@ import { MobileHome } from './MobileHome';
 import { PluginPage } from './PluginPage';
 import type { PanelFocus } from './ChangesPanel';
 import { AppsPage } from './AppsPage';
+import { EditsOpen } from './chat/ToolCard';
 import type { View } from './Sidebar';
 
 const notifySupported = typeof Notification !== 'undefined';
@@ -365,6 +366,7 @@ export function App() {
   };
 
   return (
+    <EditsOpen.Provider value={state.editsOpen !== false}>
     <div className={`app${navOpen ? ' nav-open' : ''}${phone ? ' phone' : ''}${phone && section ? ' with-tabbar' : ''}`}>
       {!phone && (
         <button className="icon-btn menu-btn nav-toggle" onClick={() => setNavOpen(!navOpen)} aria-label="Projekte">
@@ -521,6 +523,7 @@ export function App() {
       )}
       <Connecting connected={connected} phone={phone} serverMode={state.serverMode} otherUrl={otherUrl} />
     </div>
+    </EditsOpen.Provider>
   );
 }
 

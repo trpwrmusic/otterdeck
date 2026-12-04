@@ -227,6 +227,8 @@ export interface AppState {
   update: { available: boolean; pending: boolean };
   /** The first-start setup still has to be shown. */
   setup: boolean;
+  /** File changes in a chat start unfolded (setting). */
+  editsOpen: boolean;
   /** A newer release: found (latest) or downloaded and waiting for the restart (ready). */
   release: { latest: string | null; ready: string | null } | null;
   /** Installed plugins (<data>/plugins), shown in the sidebar. */
@@ -325,6 +327,27 @@ export interface Chat {
   cwd: string | null;
   /** Otterdeck project with that folder, if any. */
   projectId: string | null;
+}
+
+/** One project Claude suggests when it sorts your recent chats (setup, settings). */
+export interface ChatSortProject {
+  name: string;
+  /** Group for related projects, e.g. app and website of one customer. */
+  group: string | null;
+  /** Existing folder; null = a new folder named like the project inside the plan's parent. */
+  folder: string | null;
+  /** Already an Otterdeck project. */
+  projectId: string | null;
+  /** All its chats; those from another folder are copied into the project. */
+  chats: Chat[];
+}
+
+export interface ChatSortPlan {
+  projects: ChatSortProject[];
+  /** Where new folders go. */
+  parent: string;
+  /** How many chats Claude looked at. */
+  looked: number;
 }
 
 // ---------- changes panel ----------
@@ -475,6 +498,8 @@ export interface Settings {
   taskDir: string;
   /** Look for a new release now and then. */
   updateCheck: boolean;
+  /** File changes in a chat start unfolded. */
+  editsOpen: boolean;
 }
 export type SettingsKey = keyof Settings;
 

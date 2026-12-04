@@ -22,6 +22,7 @@ export const DEFAULTS: Settings = {
   sharedMemory: false,
   taskDir: '',
   updateCheck: true,
+  editsOpen: true,
 };
 
 /** Which environment variable fixes which setting. */
@@ -41,7 +42,7 @@ export const ENV: Partial<Record<SettingsKey, string>> = {
 };
 
 /** Take effect right away; everything else when Otterdeck starts the next time. */
-export const LIVE = new Set<SettingsKey>(['setupDone', 'openWindow', 'autostart', 'claudeArgs', 'sharedMemory', 'updateCheck']);
+export const LIVE = new Set<SettingsKey>(['setupDone', 'openWindow', 'autostart', 'claudeArgs', 'sharedMemory', 'updateCheck', 'editsOpen']);
 
 function fromEnv(key: SettingsKey): Settings[SettingsKey] | undefined {
   const name = ENV[key];

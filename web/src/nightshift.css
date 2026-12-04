@@ -2075,3 +2075,29 @@
   font-weight: 500;
   color: var(--text);
 }
+.remote-card .usage-head {
+  justify-content: flex-start;
+  align-items: center;
+}
+.remote-card .usage-account {
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.remote-qr-btn {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: -4px -4px -4px 0;
+  border-radius: 7px;
+  color: var(--muted);
+}
+.remote-qr-btn:hover,
+.remote-qr-btn.on {
+  background: var(--active);
+  color: var(--text);
+}

@@ -5,6 +5,8 @@ import type {
   AppState,
   Changes,
   Chat,
+  ChatSortPlan,
+  ChatSortProject,
   CompareMode,
   Conversation,
   DirEntry,
@@ -95,6 +97,10 @@ export const api = {
   conversations: (id: string) => call<Conversation[]>('GET', `/api/projects/${id}/conversations`),
   suggestions: () => call<Suggestion[]>('GET', '/api/suggestions'),
   chats: () => call<Chat[]>('GET', '/api/chats'),
+  /** Claude suggests projects for the recent chats (takes up to a few minutes). */
+  sortChats: () => call<ChatSortPlan>('POST', '/api/chats/sort'),
+  applyChatSort: (parent: string, projects: ChatSortProject[]) =>
+    call<{ projects: number; copied: number; errors: string[] }>('POST', '/api/chats/sort/apply', { parent, projects }),
   attachChat: (chat: Chat, projectId: string, open = false) =>
     call<{ copied: boolean; tabId: string | null }>('POST', '/api/chats/attach', {
       account: chat.account,

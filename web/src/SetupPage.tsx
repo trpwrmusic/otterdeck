@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { ArrowRight, Check, Laptop, Server, Smartphone, TriangleAlert } from 'lucide-react';
+import { ArrowRight, Check, FoldVertical, Laptop, Server, Smartphone, TriangleAlert, UnfoldVertical } from 'lucide-react';
 import type { AppState } from '../../shared/types';
 import { api } from './api';
+import { ChatSorter } from './ChatSorter';
 import { CopyLine, Toggle, claudeInstall, useSettings } from './SettingsPage';
 
 /**
@@ -38,7 +39,7 @@ export function SetupPage({ state }: { state: AppState }) {
     }
   };
 
-  const steps = ['Rolle', 'Claude Code', 'Andere Geräte'];
+  const steps = ['Rolle', 'Claude Code', 'Deine Chats', 'Ansicht', 'Andere Geräte'];
 
   return (
     <main className="pane settings setup">
@@ -101,6 +102,37 @@ export function SetupPage({ state }: { state: AppState }) {
         )}
 
         {step === 2 && (
+          <>
+            <h1>Deine Chats</h1>
+            <p className="settings-lead">
+              Hast du Claude Code schon benutzt, kann Claude deine letzten Chats nach Themen in Projekte ordnen. Du siehst den Vorschlag, bevor etwas angelegt
+              wird.
+            </p>
+            <ChatSorter home={state.home} sep={state.sep} />
+            <p className="setup-text">Geht auch später in den Einstellungen unter „Claude Code“.</p>
+          </>
+        )}
+
+        {step === 3 && (
+          <>
+            <h1>Code-Änderungen</h1>
+            <p className="settings-lead">Wie sollen Änderungen an Dateien im Chat erscheinen? Einzelne kannst du jederzeit auf- und zuklappen.</p>
+            <div className="setup-choices">
+              <button className={`setup-choice${v.editsOpen ? ' on' : ''}`} onClick={() => save({ editsOpen: true })}>
+                <UnfoldVertical size={26} />
+                <b>Aufgeklappt</b>
+                <span>Jede Änderung zeigt gleich, was sich in der Datei geändert hat. Gut, wenn du mitliest.</span>
+              </button>
+              <button className={`setup-choice${!v.editsOpen ? ' on' : ''}`} onClick={() => save({ editsOpen: false })}>
+                <FoldVertical size={26} />
+                <b>Zugeklappt</b>
+                <span>Nur der Dateiname, der Unterschied auf Klick. Der Chat bleibt kurz.</span>
+              </button>
+            </div>
+          </>
+        )}
+
+        {step === 4 && (
           <>
             <h1>Andere Geräte</h1>
             <p className="settings-lead">

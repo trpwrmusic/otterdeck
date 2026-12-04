@@ -12,6 +12,7 @@ import { laptopView, pollLaptopNow, startLaptopPoll } from './laptop.ts';
 import { models, validModel } from './models.ts';
 import { continuePrompt, exportChat } from './continue.ts';
 import { FOUND_TAILSCALE, isRemote, refreshRemote, remoteAllowed, remoteView, setRemote, trackDevice } from './remote.ts';
+import { applyChatSort, planChatSort } from './chatSort.ts';
 import { allChats, attachChat, conversations, lastChatAt, listAccounts, slashCommands, suggestions } from './claudeData.ts';
 import { changes, fileDiff, listDir, readFile, safeJoin } from './git.ts';
 import { imageHeaders, localImage, TEMP_DIR, toolImage } from './images.ts';
@@ -148,6 +149,7 @@ function state(): AppState {
     version: version(),
     update: { ...update },
     setup: !settings().setupDone,
+    editsOpen: settings().editsOpen,
     release: release(),
     plugins: pluginViews(),
   };
@@ -763,6 +765,26 @@ const server = http.createServer(async (req, res) => {
         tabId = existing ? existing.rec.id : createTab(p.id, 'claude', String(body.sessionId), undefined, String(body.account)).rec.id;
       }
       return json(res, 200, { ...result, tabId });
+    }
+
+    // /api/chats/sort – Claude suggests projects for your recent chats; /apply takes the suggestion.
+    if (url.pathname === '/api/chats/sort' && method === 'POST') {
+      try {
+        return json(res, 200, await planChatSort(data.projects));
+      } catch (err) {
+        return json(res, 400, { error: (err as Error).message });
+      }
+    }
+    if (url.pathname === '/api/chats/sort/apply' && method === 'POST') {
+      const body = await readBody(req);
+      const result = applyChatSort(body, data.projects, (rec) => {
+        data.projects.push(rec);
+        branches.set(rec.id, readBranch(rec.path));
+      });
+      save();
+      pollLastChats();
+      events.emit('change');
+      return json(res, 200, result);
     }
 
     // /api/groups/icon?name=… – a group's own icon (GET, PUT with the picture as body, DELETE)

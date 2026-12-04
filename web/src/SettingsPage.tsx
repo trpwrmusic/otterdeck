@@ -3,6 +3,7 @@ import { AppWindow, ArrowUpCircle, Check, Copy, FolderOpen, Laptop, Network, Ref
 import type { AppState, Settings, SettingsKey, SettingsView } from '../../shared/types';
 import { api, timeAgo } from './api';
 import { Glide } from './Glide';
+import { ChatSorter } from './ChatSorter';
 
 // ---------- building blocks ----------
 
@@ -322,6 +323,12 @@ export function SettingsPage({ state }: { state: AppState }) {
             hint="Alle Projekte teilen sich die Erinnerungen deines Benutzerordners, statt dass jedes Projekt eigene sammelt."
           >
             <Toggle label="Gemeinsames Gedächtnis" on={v.sharedMemory} onChange={(on) => save({ sharedMemory: on })} />
+          </Row>
+          <Row title="Code-Änderungen aufgeklappt" hint="Änderungen an Dateien zeigen im Chat gleich den Unterschied. Aus: nur der Dateiname, aufklappen per Klick.">
+            <Toggle label="Code-Änderungen aufgeklappt" on={v.editsOpen} onChange={(on) => save({ editsOpen: on })} />
+          </Row>
+          <Row title="Chats ordnen" hint="Claude schlägt Projekte für deine letzten Chats vor, nach Ordner und Thema." wide>
+            <ChatSorter home={state.home} sep={state.sep} />
           </Row>
           <Row title="Zusätzliche Startargumente" hint="Werden jedem neuen Claude-Tab mitgegeben, zum Beispiel --permission-mode default." fixed={view.fixed.claudeArgs} wide>
             <Field k="claudeArgs" view={view} save={save} placeholder="keine" />
