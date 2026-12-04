@@ -117,8 +117,15 @@ export const api = {
     }),
   folder: (path: string) => call<FolderListing>('GET', `/api/fs/folder?path=${encodeURIComponent(path)}`),
   folderRoots: () => call<FolderRoot[]>('GET', '/api/fs/roots'),
-  newTab: (projectId: string, kind: 'claude' | 'agy' | 'shell', resume?: string, prompt?: string, account?: string, model?: string | null, effort?: string | null) =>
-    call<{ id: string }>('POST', '/api/tabs', { projectId, kind, resume, prompt, account, model: model ?? undefined, effort: effort ?? undefined }),
+  newTab: (
+    projectId: string,
+    kind: 'claude' | 'agy' | 'shell',
+    resume?: string,
+    prompt?: string,
+    account?: string,
+    model?: string | null,
+    effort?: string | null,
+  ) => call<{ id: string }>('POST', '/api/tabs', { projectId, kind, resume, prompt, account, model: model ?? undefined, effort: effort ?? undefined }),
   continueWith: (id: string, c: { provider: string; model: string | null; account?: string | null; effort?: string | null }) =>
     call<{ id: string; file: string }>('POST', `/api/tabs/${id}/continue`, c),
   setEffort: (id: string, effort: string) => call('POST', `/api/tabs/${id}/effort`, { effort }),
@@ -149,8 +156,7 @@ export const api = {
   loginCode: (id: string, code: string) => call('POST', `/api/tabs/${id}/login`, { code }),
   goStep: (id: string, to: number) => call('POST', `/api/tabs/${id}/step`, { to }),
   changes: (id: string, mode: CompareMode) => call<Changes>('GET', `/api/projects/${id}/changes?mode=${mode}`),
-  diff: (id: string, path: string, mode: CompareMode) =>
-    call<FileDiff>('GET', `/api/projects/${id}/diff?mode=${mode}&path=${encodeURIComponent(path)}`),
+  diff: (id: string, path: string, mode: CompareMode) => call<FileDiff>('GET', `/api/projects/${id}/diff?mode=${mode}&path=${encodeURIComponent(path)}`),
   files: (id: string, path: string) => call<DirEntry[]>('GET', `/api/projects/${id}/files?path=${encodeURIComponent(path)}`),
   file: (id: string, path: string) => call<FileContent>('GET', `/api/projects/${id}/file?path=${encodeURIComponent(path)}`),
   rawUrl: (id: string, path: string) => `/api/projects/${id}/raw?path=${encodeURIComponent(path)}`,
@@ -184,8 +190,7 @@ export function useAppState() {
           if (firstVersion && msg.state.version !== firstVersion) return location.reload();
           firstVersion ??= msg.state.version;
           setState(msg.state);
-        }
-        else if (msg.t === 'changes') fileChanges.dispatchEvent(new CustomEvent('changes', { detail: msg.projectId }));
+        } else if (msg.t === 'changes') fileChanges.dispatchEvent(new CustomEvent('changes', { detail: msg.projectId }));
         else if (msg.t === 'toast') window.dispatchEvent(new CustomEvent('otter:toast', { detail: msg.text }));
       };
       ws.onclose = () => {
@@ -228,6 +233,24 @@ export function timeAgo(ms: number, now = Date.now()) {
   if (d < 7) return `vor ${d} Tagen`;
   return new Date(ms).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' });
 }
+
+/**
+ * The page runs inside the Otterdeck desktop app (it opens the page with ?shell=desktop). Kept for
+ * the session, so it stays true after reloads; the parameter itself is taken out of the address.
+ */
+export const IN_DESKTOP = (() => {
+  try {
+    const q = new URLSearchParams(location.search);
+    if (q.get('shell') === 'desktop') {
+      sessionStorage.setItem('otter.shell', 'desktop');
+      q.delete('shell');
+      history.replaceState(null, '', location.pathname + (q.size ? '?' + q : '') + location.hash);
+    }
+    return sessionStorage.getItem('otter.shell') === 'desktop';
+  } catch {
+    return false;
+  }
+})();
 
 export function usePersisted<T>(key: string, initial: T) {
   const [value, setValue] = useState<T>(() => {

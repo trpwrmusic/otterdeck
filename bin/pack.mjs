@@ -25,12 +25,24 @@ if (!fs.existsSync(path.join(ROOT, 'dist', 'web', 'index.html'))) {
 // Files git knows or would add (not ignored ones like node_modules, dist or logs).
 const files = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8' })
   .split('\0')
-  .filter((f) => f && !f.startsWith('.github/'));
+  .filter((f) => f && !f.startsWith('.github/') && !f.startsWith('desktop/'));
 for (const f of files) {
   fs.mkdirSync(path.dirname(path.join(stage, f)), { recursive: true });
   fs.copyFileSync(path.join(ROOT, f), path.join(stage, f));
 }
 fs.cpSync(path.join(ROOT, 'dist', 'web'), path.join(stage, 'dist', 'web'), { recursive: true });
+// The desktop app (desktop/, Tauri), if it was built: bin/otter.mjs opens it instead of a browser window.
+const exe = IS_WIN ? 'otterdeck.exe' : 'otterdeck';
+const built = path.join(ROOT, 'desktop', 'target', 'release', exe);
+if (fs.existsSync(built)) {
+  fs.mkdirSync(path.join(stage, 'app'), { recursive: true });
+  fs.copyFileSync(built, path.join(stage, 'app', exe));
+  if (!IS_WIN) fs.chmodSync(path.join(stage, 'app', exe), 0o755);
+  console.log('· Desktop-App dabei');
+} else if (process.argv.includes('--require-app')) {
+  console.error('Die Desktop-App fehlt: cargo build --release in desktop/');
+  process.exit(1);
+}
 
 console.log('· Pakete für', name);
 if (IS_WIN) {
