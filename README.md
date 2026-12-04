@@ -25,7 +25,7 @@ Optionen als Umgebungsvariablen vor dem Aufruf: `OTTER_VERSION`, `OTTER_INSTALL_
 - **Startmenü:** „Otterdeck“
 - **Terminal:** `otter` öffnet, `otter stop` beendet alles, `otter status`, `otter restart`, `otter background` (nur der Server, ohne Fenster)
 
-Der Server läuft unsichtbar im Hintergrund auf `http://127.0.0.1:4747`, das Fenster ist ein App-Fenster deines Standardbrowsers, wenn er das kann (Chrome, Edge, Brave, Vivaldi, Chromium), sonst von Edge. Fenster schließen beendet keine Sitzung; erst `otter stop` beendet alles. Beim nächsten Start setzen die Claude-Tabs ihr Gespräch fort.
+Der Server läuft unsichtbar im Hintergrund auf `http://127.0.0.1:4747`, das Fenster ist ein App-Fenster deines Standardbrowsers, wenn er das kann (Chrome, Edge, Brave, Vivaldi, Chromium), sonst von Edge. Unter Windows bekommt der Startmenü-Eintrag dabei die App-Kennung dieses Fensters (`bin/shortcut-appid.ps1`, z. B. `Chrome.127.0.0.1_/`): So zeigt die Taskleiste das Otterdeck-Symbol, und Anheften heftet Otterdeck an statt den Browser. Die Symbole (`assets/otterdeck.ico` von 16 bis 256 px, `web/public/icon-*.png`) rendert `assets/build-icons.mjs` aus `web/public/icon.svg`, jede Größe für sich. Fenster schließen beendet keine Sitzung; erst `otter stop` beendet alles. Beim nächsten Start setzen die Claude-Tabs ihr Gespräch fort.
 
 ## Einstellungen
 

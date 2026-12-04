@@ -100,9 +100,42 @@ function findBrowserLinux() {
   return null;
 }
 
+/**
+ * Windows: the AppUserModelID a Chromium browser gives the app window of URL, e.g. "Chrome.127.0.0.1_/"
+ * (base name of the browser, host and path of the page, the profile when it isn't "Default").
+ */
+function windowAppId(browser) {
+  const exe = path.basename(browser).toLowerCase().replace(/\.exe$/, '');
+  const base = { chrome: 'Chrome', msedge: 'MSEdge', brave: 'Brave', vivaldi: 'Vivaldi', chromium: 'Chromium' }[exe];
+  if (!base) return null;
+  const userData = {
+    chrome: 'Google\\Chrome\\User Data',
+    msedge: 'Microsoft\\Edge\\User Data',
+    brave: 'BraveSoftware\\Brave-Browser\\User Data',
+  }[exe];
+  let profile = 'Default';
+  try {
+    if (userData) profile = JSON.parse(fs.readFileSync(path.join(process.env.LOCALAPPDATA || '', userData, 'Local State'), 'utf8')).profile?.last_used || 'Default';
+  } catch {}
+  const u = new globalThis.URL(URL + '/');
+  return `${base}.${u.hostname}_${u.pathname}${profile === 'Default' ? '' : '.' + profile.replace(/\s+/g, '')}`;
+}
+
+/** Windows: the Start menu shortcut gets the window's ID, so the taskbar shows and pins Otterdeck, not the browser. */
+function tieShortcut(browser) {
+  const id = windowAppId(browser);
+  if (!id) return;
+  spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(ROOT, 'bin', 'shortcut-appid.ps1'), '-AppId', id], {
+    detached: true,
+    stdio: 'ignore',
+    windowsHide: true,
+  }).unref();
+}
+
 function openWindow() {
   const browser = IS_WIN ? findBrowserWin() : process.platform === 'linux' ? findBrowserLinux() : null;
   if (browser) spawn(browser, [`--app=${URL}`], { detached: true, stdio: 'ignore' }).unref();
+  if (browser && IS_WIN) tieShortcut(browser);
   else if (IS_WIN) spawn('cmd.exe', ['/c', 'start', '', URL], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
   else spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [URL], { detached: true, stdio: 'ignore' }).unref();
 }
