@@ -7,7 +7,7 @@
 //   otter status     is it running?
 //   otter restart    restart into the current code once no Claude is working
 
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -50,24 +50,61 @@ function startServer() {
   child.unref();
 }
 
-function findBrowser() {
+// Browsers that open a page as an app window (--app=…): the Chromium family.
+const APP_BROWSERS = /^(chrome|msedge|brave|vivaldi|chromium|opera)(\.exe)?$/i;
+
+const quiet = (cmd, args) => {
+  try {
+    return execFileSync(cmd, args, { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 });
+  } catch {
+    return '';
+  }
+};
+
+/** Windows: the default browser's program, read from the registry (UserChoice → its open command). */
+function defaultBrowserWin() {
+  const choice = quiet('reg', ['query', 'HKCU\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https\\UserChoice', '/v', 'ProgId']);
+  const progId = choice.match(/ProgId\s+REG_SZ\s+(\S+)/i)?.[1];
+  if (!progId) return null;
+  const open = quiet('reg', ['query', `HKCR\\${progId}\\shell\\open\\command`, '/ve']);
+  const exe = open.match(/REG_SZ\s+"([^"]+\.exe)"/i)?.[1] ?? open.match(/REG_SZ\s+(\S+\.exe)/i)?.[1];
+  return exe && fs.existsSync(exe) ? exe : null;
+}
+
+/** Windows: the default browser if it can do app windows, else Edge (always there), else Chrome. */
+function findBrowserWin() {
+  const def = defaultBrowserWin();
+  if (def && APP_BROWSERS.test(path.basename(def))) return def;
   const pf = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles, process.env.LOCALAPPDATA].filter(Boolean);
   const rel = ['Microsoft\\Edge\\Application\\msedge.exe', 'Google\\Chrome\\Application\\chrome.exe'];
-  for (const base of pf) for (const r of rel) if (fs.existsSync(path.join(base, r))) return path.join(base, r);
+  for (const r of rel) for (const base of pf) if (fs.existsSync(path.join(base, r))) return path.join(base, r);
+  return null;
+}
+
+/** Linux: the default browser's command (xdg-settings), if it is one of the Chromium family. */
+function findBrowserLinux() {
+  const desktop = quiet('xdg-settings', ['get', 'default-web-browser']).trim().replace(/\.desktop$/, '');
+  const names = {
+    'google-chrome': ['google-chrome', 'google-chrome-stable'],
+    chromium: ['chromium', 'chromium-browser'],
+    'chromium-browser': ['chromium-browser', 'chromium'],
+    'brave-browser': ['brave-browser'],
+    'microsoft-edge': ['microsoft-edge', 'microsoft-edge-stable'],
+    'vivaldi-stable': ['vivaldi-stable', 'vivaldi'],
+  };
+  const key = Object.keys(names).find((k) => desktop === k || desktop.startsWith(k + '-') || desktop.endsWith('_' + k));
+  for (const cmd of key ? names[key] : []) {
+    const found = quiet('which', [cmd]).trim();
+    if (found) return found;
+  }
   return null;
 }
 
 function openWindow() {
-  if (!IS_WIN) {
-    spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [URL], { detached: true, stdio: 'ignore' }).unref();
-    return;
-  }
-  const browser = findBrowser();
-  if (browser) {
-    spawn(browser, [`--app=${URL}`], { detached: true, stdio: 'ignore' }).unref();
-  } else {
-    spawn('cmd.exe', ['/c', 'start', '', URL], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
-  }
+  const browser = IS_WIN ? findBrowserWin() : process.platform === 'linux' ? findBrowserLinux() : null;
+  if (browser) spawn(browser, [`--app=${URL}`], { detached: true, stdio: 'ignore' }).unref();
+  else if (IS_WIN) spawn('cmd.exe', ['/c', 'start', '', URL], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  else spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [URL], { detached: true, stdio: 'ignore' }).unref();
 }
 
 const cmd = process.argv[2];
