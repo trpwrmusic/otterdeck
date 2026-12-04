@@ -1,5 +1,5 @@
 // "Auf Server abgeben": a Claude task moves from the laptop to an Otterdeck running on a server
-// (e.g. mc-panel) and later comes back. Both sides live in this file:
+// (e.g. a home server) and later comes back. Both sides live in this file:
 //
 //   laptop                                   server (OTTER_SERVER=1)
 //   ------                                   ------

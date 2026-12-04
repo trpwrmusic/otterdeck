@@ -579,9 +579,9 @@ export interface SettingsView {
 export interface AppEntry {
   /** Stable id: derived from the URL. */
   id: string;
-  /** Where it opens, e.g. https://mc-panel.tail….ts.net:8790/ */
+  /** Where it opens, e.g. https://homeserver.tail….ts.net:8790/ */
   url: string;
-  /** The device it runs on (tailnet host name, e.g. mc-panel). */
+  /** The device it runs on (tailnet host name, e.g. homeserver). */
   device: string;
   port: number | null;
   /** serve: published with `tailscale serve`; port: listens on all interfaces; local: only on that device; manual: added by you. */
@@ -617,7 +617,7 @@ export interface AppPref {
 export interface AppsDevice {
   /** Tailnet host name. */
   name: string;
-  /** e.g. mc-panel.tail….ts.net */
+  /** e.g. homeserver.tail….ts.net */
   host: string;
   os: string;
   self: boolean;

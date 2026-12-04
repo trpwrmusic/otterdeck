@@ -18,7 +18,7 @@ const findTailscale = () =>
 let FOUND_TAILSCALE = findTailscale();
 let TAILSCALE = SETTINGS.tailscaleCli || FOUND_TAILSCALE;
 export const foundTailscale = () => FOUND_TAILSCALE ?? null;
-/** A tailscaled running without root has its own socket (e.g. on mc-panel). */
+/** A tailscaled running without root has its own socket (e.g. on a home server). */
 const SOCKET = SETTINGS.tailscaleSocket ? ['--socket', SETTINGS.tailscaleSocket] : [];
 /** HTTPS port inside the tailnet: 443 on the PC; on a server where 443 is taken (Funnel) e.g. 4747. */
 export const SERVE_PORT = SETTINGS.servePort || (SERVER_MODE ? 4747 : 443);
@@ -112,7 +112,7 @@ const hostOnly = (h: string | undefined) => {
   const s = String(h ?? '').toLowerCase();
   return s.endsWith(':' + SERVE_PORT) ? s.slice(0, -(':' + SERVE_PORT).length) : s;
 };
-/** Our address in the tailnet, e.g. https://mc-panel.tail….ts.net:4747 */
+/** Our address in the tailnet, e.g. https://homeserver.tail….ts.net:4747 */
 export const publicUrl = () => (info.host ? 'https://' + info.host + (SERVE_PORT === 443 ? '' : ':' + SERVE_PORT) : null);
 
 /** The request came in through the tailnet address (not the local window). */

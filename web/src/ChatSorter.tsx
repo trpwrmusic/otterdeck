@@ -30,7 +30,7 @@ async function start() {
 }
 
 const shortHome = (p: string, home: string) => (p.toLowerCase().startsWith(home.toLowerCase()) ? '~' + p.slice(home.length) : p);
-/** The end of a long path is what tells folders apart: ~\…\Projects\Wesnik */
+/** The end of a long path is what tells folders apart: ~\…\Projects\Website */
 function shortPath(p: string, home: string, sep: string) {
   const s = shortHome(p, home);
   if (s.length <= 34) return s;

@@ -3,7 +3,7 @@ import tls from 'node:tls';
 import { SETTINGS } from './config.ts';
 
 // Requests from this machine to other devices in the tailnet. Normally a plain fetch. A tailscaled in
-// userspace mode (no root, e.g. mc-panel) cannot route the system's traffic into the tailnet; it then
+// userspace mode (no root, e.g. on a home server) cannot route the system's traffic into the tailnet; it then
 // offers an HTTP proxy (--outbound-http-proxy-listen), named in the settings (OTTER_TAILNET_PROXY, e.g.
 // http://127.0.0.1:1055). We tunnel through it with CONNECT; TLS stays end to end.
 
