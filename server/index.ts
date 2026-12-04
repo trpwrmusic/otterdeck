@@ -227,8 +227,23 @@ async function readBody(req: http.IncomingMessage, limit = 2_000_000): Promise<a
     if (size > limit) throw new Error('too large');
     chunks.push(c);
   }
-  const s = Buffer.concat(chunks).toString('utf8');
+  const s = decodeText(Buffer.concat(chunks));
   return s ? JSON.parse(s) : {};
+}
+
+const utf8 = new TextDecoder('utf-8', { fatal: true });
+const cp1252 = new TextDecoder('windows-1252');
+/**
+ * UTF-8, and Windows-1252 when the bytes are no valid UTF-8. Some Windows tools (curl from Git Bash,
+ * PowerShell 5.1) send umlauts in the ANSI code page; read as UTF-8 an "ö" became "\uFFFD", and a
+ * project folder or a message with that character was created without any warning.
+ */
+function decodeText(buf: Buffer): string {
+  try {
+    return utf8.decode(buf);
+  } catch {
+    return cp1252.decode(buf);
+  }
 }
 
 const TYPES: Record<string, string> = {
@@ -917,6 +932,14 @@ const server = http.createServer(async (req, res) => {
         if ('pinned' in body) p.pinned = !!body.pinned || undefined;
         if ('account' in body) p.account = body.account || undefined;
         if ('group' in body) p.group = String(body.group ?? '').trim() || undefined;
+        // Another folder for the project (moved or renamed). Open tabs keep the old one until they restart.
+        if ('path' in body && !p.free) {
+          const dir = path.resolve(String(body.path ?? '').trim());
+          if (!body.path || !fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) return json(res, 400, { error: 'Diesen Ordner gibt es nicht.' });
+          if (data.projects.some((x) => x !== p && samePath(x.path, dir))) return json(res, 400, { error: 'Diesen Ordner hat schon ein anderes Projekt.' });
+          p.path = dir;
+          branches.set(p.id, readBranch(dir));
+        }
         save();
         events.emit('change');
         return json(res, 200, { ok: true });
