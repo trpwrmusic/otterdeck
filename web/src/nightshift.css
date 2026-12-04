@@ -1040,6 +1040,12 @@
 .msg-copy.done {
   opacity: 1;
 }
+/* Your next message stands on the right: the button goes to the left, under the answer. */
+.msg-claude-wrap.before-user .msg-copy {
+  right: auto;
+  left: 0;
+  z-index: 1;
+}
 
 .mail-card {
   margin: 4px 0 12px;

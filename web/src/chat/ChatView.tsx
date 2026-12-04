@@ -524,7 +524,7 @@ export function ChatView({ tab, remote = false, onShowTerminal }: Props) {
                 </div>
               )}
               {b.k === 'item' && b.item.k === 'text' && (
-                <div className={`msg-claude-wrap${i === lastText ? ' last' : ''}`}>
+                <div className={`msg-claude-wrap${i === lastText ? ' last' : ''}${(blocks[i + 1] ? blocks[i + 1].k === 'item' && (blocks[i + 1] as { item: ChatItem }).item.k === 'user' : pending.length > 0) ? ' before-user' : ''}`}>
                   <div className="md msg-claude" dangerouslySetInnerHTML={{ __html: renderMarkdown(b.item.text) }} />
                   <button className="copy-btn msg-copy" data-copy={encodeURIComponent(b.item.text)} title="Antwort kopieren">
                     Kopieren
