@@ -35,9 +35,9 @@ In der Seitenleiste unter **Einstellungen**, gespeichert in `<Datenordner>/setti
 - **Andere Geräte:** Zugang über `tailscale serve`, nur im eigenen Tailnet und nur für das eigene Tailscale-Konto
 - **Claude Code:** Programm, zusätzliche Startargumente, gemeinsames Gedächtnis aller Projekte
 - **Updates:** Version, nach Updates suchen, mit einem Klick aktualisieren
-- **Erweitert:** Shell, Antigravity, Tailscale-Socket und -Proxy (Userspace), NOLA, Datenordner
+- **Erweitert:** Shell, Antigravity, Tailscale-Socket und -Proxy (Userspace), Datenordner
 
-Umgebungsvariablen gehen weiter vor (`OTTER_SERVER`, `OTTER_PORT`, `OTTER_SERVE_PORT`, `OTTER_TAILSCALE`, `OTTER_TAILSCALE_SOCKET`, `OTTER_TAILNET_PROXY`, `OTTER_CLAUDE`, `OTTER_CLAUDE_ARGS`, `OTTER_SHELL`, `OTTER_AGY`, `OTTER_TASK_DIR`, `OTTER_NOLA_*`, `OTTER_NO_WINDOW`); die Einstellungsseite zeigt solche Felder als festgelegt. Was erst nach einem Neustart gilt, sagt die Seite selbst.
+Umgebungsvariablen gehen weiter vor (`OTTER_SERVER`, `OTTER_PORT`, `OTTER_SERVE_PORT`, `OTTER_TAILSCALE`, `OTTER_TAILSCALE_SOCKET`, `OTTER_TAILNET_PROXY`, `OTTER_CLAUDE`, `OTTER_CLAUDE_ARGS`, `OTTER_SHELL`, `OTTER_AGY`, `OTTER_TASK_DIR`, `OTTER_NO_WINDOW`); die Einstellungsseite zeigt solche Felder als festgelegt. Was erst nach einem Neustart gilt, sagt die Seite selbst.
 
 ## Plugins
 
@@ -47,17 +47,24 @@ Plugins sind kleine Web-Apps, die in der Seitenleiste neben „Chats“ und „E
 plugins/mein-plugin/
   plugin.json   { "name": "Mein Plugin", "icon": "graduation-cap", "description": "…", "version": "1.0.0" }
   index.html    die Seite, lädt <script src="/plugin-sdk.js"></script>
+  panel.html    optional: Reiter im Seitenbereich jedes Projekts
   server.mjs    optional: export default { async handle(req, ctx) { … } }
 ```
+
+Zwei optionale Einträge in `plugin.json` hängen ein Plugin tiefer in Otterdeck ein:
+
+- `"panel": { "title": "Aufgaben", "page": "panel.html" }`: ein eigener Reiter im Seitenbereich jedes Projekts, neben „Änderungen“ und „Dateien“. Die Seite bekommt `?project=<id>` und nach einem Suchtreffer `&focus=<…>`.
+- `"search": true`: Treffer in der Suche (Strg+K). Otterdeck ruft beim Öffnen der Suche `server.mjs` mit `GET search` auf; die Antwort ist eine Liste von `{ id, title, hint, projectId, focus, url }`. Mit `projectId` öffnet ein Treffer das Projekt mit dem Reiter des Plugins (und `focus`), sonst `url` im Browser.
 
 - `icon` ist ein Name aus [lucide.dev/icons](https://lucide.dev/icons) in Kleinbuchstaben mit Bindestrichen.
 - Die Seite läuft in einem Rahmen unter `/plugins/<id>/` und übernimmt Otterdecks Farben und Schrift als CSS-Variablen (`--text`, `--surface`, `--muted`, `--working`, `--positive` …).
 - `window.otter` aus `/plugin-sdk.js`:
   - `otter.store.get(key, ersatz)` / `otter.store.set(key, wert)`: JSON-Speicher des Plugins (`<Datenordner>/plugin-data/<id>/`)
   - `otter.server(pfad, { body, method })`: ruft `server.mjs` auf (`/api/plugins/<id>/x/<pfad>`)
-  - `otter.claude({ folder, prompt })`: startet Claude in einem Projektordner (fügt ihn bei Bedarf hinzu) und zeigt den Tab
+  - `otter.claude({ projectId, prompt })` oder `otter.claude({ folder, prompt })`: startet Claude in einem Projekt (ein neuer Ordner wird als Projekt hinzugefügt) und zeigt den Tab
   - `otter.toast(text)`, `otter.api(methode, pfad, body)` für Otterdecks eigene Schnittstelle
-- `server.mjs` bekommt `req` (`method`, `path`, `query`, `body`) und `ctx` (`pluginDir`, `dataDir`, `store`) und gibt JSON zurück. Ein Fehler mit `status` (z. B. 409) kommt mit dieser Antwort beim Plugin an. Änderungen an `server.mjs` gelten sofort.
+  - im Seitenbereich zusätzlich `otter.project` (ID des Projekts), `otter.focus` (aus dem Suchtreffer) und `await otter.projectInfo()` (`{ id, name, group, path, folder }`)
+- `server.mjs` bekommt `req` (`method`, `path`, `query`, `body`) und `ctx` (`pluginDir`, `dataDir`, `store`, `projects()`) und gibt JSON zurück. `ctx.projects()` liefert Otterdecks Projekte als `{ id, name, group, folder, path }`. Ein Fehler mit `status` (z. B. 409) kommt mit dieser Antwort beim Plugin an. Änderungen an `server.mjs` gelten sofort.
 
 Plugins laufen mit denselben Rechten wie Otterdeck selbst. Installiere nur, was du auch als Programm installieren würdest.
 

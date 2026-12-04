@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, ChevronRight, File, Folder, FolderOpen, RefreshCw } from 'lucide-react';
-import type { ChangedFile, Changes, CompareMode, DirEntry, ProjectView } from '../../shared/types';
+import type { ChangedFile, Changes, CompareMode, DirEntry, PluginView, ProjectView } from '../../shared/types';
 import { api, useOnFileChange, usePersisted } from './api';
 import { Glide } from './Glide';
-import { NolaPanel } from './NolaPanel';
+import { PluginFrame } from './PluginPage';
 
 const STATUS_LABEL: Partial<Record<ChangedFile['status'], string>> = {
   added: 'neu',
@@ -22,18 +22,30 @@ interface Props {
   activePath: string | null;
   /** Shown below the list (usage limits; later the phone connection). */
   footer?: ReactNode;
-  /** NOLA tab (laptop only). */
-  nola?: boolean;
-  onActivate?: (tabId: string) => void;
-  focusTask?: number | null;
+  /** Plugins with a tab of their own here ("panel" in plugin.json). */
+  plugins?: PluginView[];
+  /** A search result to show in a plugin's tab (nonce: picked again → shown again). */
+  focus?: PanelFocus | null;
+  onOpenTab?: (projectId: string, tabId: string | null) => void;
 }
 
+export interface PanelFocus {
+  pluginId: string;
+  value: string;
+  nonce: number;
+}
+
+const toast = (text: string) => window.dispatchEvent(new CustomEvent('otter:toast', { detail: text }));
+
 export function ChangesPanel(props: Props) {
-  const [stored, setTab] = usePersisted<'changes' | 'files' | 'tasks'>('otter.panelTab', 'changes');
-  const tab = stored === 'tasks' && !props.nola ? 'changes' : stored;
+  const [stored, setTab] = usePersisted<string>('otter.panelTab', 'changes');
+  const panels = props.plugins ?? [];
+  const plugin = stored.startsWith('p:') ? panels.find((p) => 'p:' + p.id === stored) : undefined;
+  const tab = stored === 'changes' || stored === 'files' || plugin ? stored : 'changes';
   useEffect(() => {
-    if (props.focusTask) setTab('tasks');
-  }, [props.focusTask, setTab]);
+    if (props.focus) setTab('p:' + props.focus.pluginId);
+  }, [props.focus, setTab]);
+  const focus = plugin && props.focus?.pluginId === plugin.id ? props.focus : null;
   return (
     <aside className="side-panel">
       <div className="segmented panel-switch">
@@ -44,20 +56,28 @@ export function ChangesPanel(props: Props) {
         <button className={tab === 'files' ? 'on' : ''} onClick={() => setTab('files')}>
           Dateien
         </button>
-        {props.nola && (
-          <button className={tab === 'tasks' ? 'on' : ''} onClick={() => setTab('tasks')}>
-            Aufgaben
+        {panels.map((p) => (
+          <button key={p.id} className={tab === 'p:' + p.id ? 'on' : ''} onClick={() => setTab('p:' + p.id)} title={p.name}>
+            {p.panel!.title}
           </button>
-        )}
+        ))}
       </div>
       <div className="panel-body">
         {tab === 'changes' ? (
           <ChangeList {...props} />
         ) : tab === 'files' ? (
           <FileTree {...props} />
-        ) : (
-          <NolaPanel project={props.project} onActivate={(id) => props.onActivate?.(id)} focusTask={props.focusTask} />
-        )}
+        ) : plugin ? (
+          <PluginFrame
+            plugin={plugin}
+            className="panel"
+            src={`/plugins/${plugin.id}/${plugin.panel!.page}?project=${encodeURIComponent(props.project.id)}${
+              focus ? `&focus=${encodeURIComponent(focus.value)}&n=${focus.nonce}` : ''
+            }`}
+            onOpenTab={(projectId, tabId) => props.onOpenTab?.(projectId, tabId)}
+            onToast={(text) => toast(text)}
+          />
+        ) : null}
       </div>
       {props.footer}
     </aside>

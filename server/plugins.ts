@@ -3,6 +3,9 @@
  *
  * A plugin is a folder in <data>/plugins/<id>/ (a junction to a folder elsewhere works too) with
  *   plugin.json   { "name": "Studium", "icon": "graduation-cap", "description": "…", "version": "1.0.0" }
+ *                 optional "panel": { "title": "Aufgaben", "page": "panel.html" } adds a tab to each
+ *                 project's side panel (the page gets ?project=<id>&focus=<…>), and "search": true lets
+ *                 server.mjs add results to the search (GET search?q=…, a list of PluginSearchItem)
  *   index.html    the page; it loads /plugin-sdk.js and gets window.otter
  *   server.mjs    optional: export default { async handle(req, ctx) { … } } for /api/plugins/<id>/x/<path>
  *
@@ -14,6 +17,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { PluginView } from '../shared/types.ts';
 import { DATA_DIR } from './config.ts';
+import { data } from './store.ts';
 
 export const PLUGIN_DIR = path.join(DATA_DIR, 'plugins');
 const PLUGIN_DATA = path.join(DATA_DIR, 'plugin-data');
@@ -38,9 +42,10 @@ function readOne(id: string): Loaded | null {
   } catch {
     return null;
   }
-  const base: Loaded = { id, name: id, icon: 'puzzle', description: '', version: '', error: null, hasServer: false, dir: real };
+  const base: Loaded = { id, name: id, icon: 'puzzle', description: '', version: '', error: null, hasServer: false, panel: null, search: false, dir: real };
+  let manifest: any = null;
   try {
-    const m = JSON.parse(fs.readFileSync(path.join(real, 'plugin.json'), 'utf8'));
+    const m = (manifest = JSON.parse(fs.readFileSync(path.join(real, 'plugin.json'), 'utf8')));
     base.name = typeof m.name === 'string' && m.name.trim() ? m.name.trim().slice(0, 40) : id;
     base.icon = typeof m.icon === 'string' && /^[a-z0-9-]{1,40}$/.test(m.icon) ? m.icon : 'puzzle';
     base.description = typeof m.description === 'string' ? m.description.slice(0, 200) : '';
@@ -50,6 +55,13 @@ function readOne(id: string): Loaded | null {
   }
   if (!base.error && !fs.existsSync(path.join(real, 'index.html'))) base.error = 'index.html fehlt.';
   base.hasServer = fs.existsSync(path.join(real, 'server.mjs'));
+  if (!base.error && manifest?.panel && typeof manifest.panel === 'object') {
+    const page = typeof manifest.panel.page === 'string' && /^[\w.-]+\.html$/.test(manifest.panel.page) ? manifest.panel.page : 'panel.html';
+    const title = typeof manifest.panel.title === 'string' && manifest.panel.title.trim() ? manifest.panel.title.trim().slice(0, 24) : base.name;
+    if (fs.existsSync(path.join(real, page))) base.panel = { title, page };
+    else base.error = `${page} fehlt (in plugin.json unter "panel" angegeben).`;
+  }
+  base.search = !base.error && manifest?.search === true && base.hasServer;
   return base;
 }
 
@@ -133,6 +145,8 @@ export interface PluginContext {
   pluginDir: string;
   dataDir: string;
   store: { get: (key: string) => unknown; set: (key: string, value: unknown) => void };
+  /** Otterdeck's projects (without "Freie Chats"). */
+  projects: () => { id: string; name: string; group: string | null; folder: string; path: string }[];
 }
 
 const modules = new Map<string, { mtime: number; mod: any }>();
@@ -157,6 +171,10 @@ export async function callPluginServer(id: string, req: PluginRequest): Promise<
     pluginDir: p.dir,
     dataDir,
     store: { get: (k) => storeGet(id, k), set: (k, v) => storeSet(id, k, v) },
+    projects: () =>
+      data.projects
+        .filter((x) => !x.free)
+        .map((x) => ({ id: x.id, name: x.name || path.basename(x.path), group: x.group ?? null, folder: path.basename(x.path), path: x.path })),
   };
   try {
     const out = await entry.mod.handle(req, ctx);

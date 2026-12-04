@@ -118,28 +118,6 @@ export interface ProjectView {
   icon: string | null;
 }
 
-/** A task in NOLA (Samu's Kanban app). */
-export interface NolaTask {
-  id: number;
-  title: string;
-  boardId: number;
-  boardName: string;
-  column: string;
-  done: boolean;
-  due: string | null;
-  overdue: boolean;
-  tags: string[];
-  subtasksDone: number;
-  subtasksTotal: number;
-  url: string | null;
-}
-
-export interface NolaTaskDetail extends NolaTask {
-  description: string;
-  subtasks: { index: number; text: string; checked: boolean }[];
-  comments: { author: string; body: string; at: string | null }[];
-}
-
 /** A task handed from the laptop to the server, as the laptop sees it. */
 export interface HandoffView {
   id: string;
@@ -232,8 +210,6 @@ export interface AppState {
   server: ServerView | null;
   /** This Otterdeck is itself a server (Linux, OTTER_SERVER=1). */
   serverMode: boolean;
-  /** NOLA can be reached (laptop with the nola.ps1 helper). */
-  nola: boolean;
   /** The Antigravity CLI (agy) is installed: tabs with Google's agent next to Claude. */
   agy: boolean;
   /** Server mode: where the laptop's Otterdeck is (it tells the server), for "Zum Laptop". */
@@ -267,6 +243,22 @@ export interface PluginView {
   /** Why the plugin cannot be opened (missing or broken plugin.json, no index.html). */
   error: string | null;
   hasServer: boolean;
+  /** A tab in each project's side panel: its title and page (gets ?project=<id>&focus=<…>). */
+  panel: { title: string; page: string } | null;
+  /** Adds results to the search: server.mjs answers GET search (see PluginSearchItem). */
+  search: boolean;
+}
+
+/** One search result of a plugin (its server.mjs, GET search?q=…). */
+export interface PluginSearchItem {
+  id: string;
+  title: string;
+  hint?: string;
+  /** Opens this project with the plugin's panel; focus goes to the panel page as ?focus=. */
+  projectId?: string | null;
+  focus?: string;
+  /** Without a project: opened in the browser. */
+  url?: string | null;
 }
 
 export interface Suggestion {
@@ -481,10 +473,6 @@ export interface Settings {
   /** Every project's Claude memory is linked to the one of the home folder. */
   sharedMemory: boolean;
   taskDir: string;
-  nolaEnabled: boolean;
-  nolaHelper: string;
-  nolaProjectsBoard: number;
-  nolaTodoBoards: string;
   /** Look for a new release now and then. */
   updateCheck: boolean;
 }
@@ -511,7 +499,7 @@ export interface SettingsView {
   /** Saved, but only active after a restart. */
   restart: SettingsKey[];
   /** What "automatic" found, to show next to empty fields. */
-  found: { claude: string | null; claudeVersion: string | null; shell: string; tailscale: string | null; agy: string | null; nolaHelper: string; taskDir: string };
+  found: { claude: string | null; claudeVersion: string | null; shell: string; tailscale: string | null; agy: string | null; taskDir: string };
   platform: string;
   dataDir: string;
   update: UpdateView;

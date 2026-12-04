@@ -6,8 +6,14 @@
  *   await otter.store.set(key, value)
  *   await otter.server(path, opts)    calls the plugin's server.mjs: GET by default, { method, body } for more
  *   await otter.api(method, path, b)  Otterdeck's own API (same rights as Otterdeck's window)
- *   await otter.claude({ folder, prompt, lead })   starts Claude in a project folder (added when new) and shows the tab
+ *   await otter.claude({ projectId | folder, prompt, lead })   starts Claude in a project (a new folder is
+ *                                     added as project) and shows the tab
  *   otter.toast(text, sub)            a short message in Otterdeck's window
+ *
+ * In a project's side panel ("panel" in plugin.json) also:
+ *   otter.project                     the project's id
+ *   otter.focus                       what the search asked to show (the result's "focus"), or null
+ *   await otter.projectInfo()         { id, name, group, path, folder } of that project
  *
  * Otterdeck's colours and fonts arrive as the same CSS variables (--text, --surface, --muted …)
  * and follow along when Otterdeck changes them.
@@ -56,9 +62,31 @@
   copyTheme();
   if (parentDoc) new MutationObserver(copyTheme).observe(parentDoc.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
 
+  // Otterdeck's shortcuts (Strg+K, Strg+Tab …) work while the plugin has the focus, too.
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (!(e.ctrlKey || e.metaKey || e.altKey)) return;
+      if (!e.altKey && /^[acvxyz]$/i.test(e.key)) return; // copy, paste, undo … stay in the plugin
+      post({ otter: 'key', key: e.key, code: e.code, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, altKey: e.altKey });
+    },
+    true,
+  );
+
+  const query = new URLSearchParams(location.search);
   const otter = {
     id,
     inOtterdeck: !!parentDoc,
+    project: query.get('project'),
+    focus: query.get('focus'),
+    async projectInfo() {
+      if (!otter.project) return null;
+      const state = await call('GET', '/api/state');
+      const p = state.projects.find((x) => x.id === otter.project);
+      if (!p) return null;
+      const folder = String(p.path).replace(/[\\/]+$/, '').split(/[\\/]/).pop();
+      return { id: p.id, name: p.displayName || p.name || folder, group: p.group ?? null, path: p.path, folder };
+    },
     api: call,
     store: {
       async get(key, fallback = null) {
@@ -71,11 +99,12 @@
       const p = String(path).replace(/^\/+/, '');
       return call(opts.method || (opts.body === undefined ? 'GET' : 'POST'), `/api/plugins/${id}/x/${p}`, opts.body);
     },
-    async claude({ folder, prompt, lead } = {}) {
-      if (!folder) throw new Error('Kein Ordner angegeben.');
+    async claude({ projectId, folder, prompt, lead } = {}) {
+      if (!projectId && !folder) throw new Error('Kein Projekt angegeben.');
       const norm = (s) => String(s).replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
       const state = await call('GET', '/api/state');
-      let project = state.projects.find((p) => norm(p.path) === norm(folder));
+      let project = projectId ? state.projects.find((p) => p.id === projectId) : state.projects.find((p) => norm(p.path) === norm(folder));
+      if (!project && projectId) throw new Error('Das Projekt gibt es nicht mehr.');
       if (!project) project = { id: (await call('POST', '/api/projects', { path: folder })).id };
       const text = lead ? `${lead}\n\n${prompt ?? ''}` : prompt;
       const tab = await call('POST', '/api/tabs', { projectId: project.id, kind: 'claude', prompt: text || undefined });

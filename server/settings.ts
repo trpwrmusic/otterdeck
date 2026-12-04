@@ -21,10 +21,6 @@ export const DEFAULTS: Settings = {
   agyBin: '',
   sharedMemory: false,
   taskDir: '',
-  nolaEnabled: true,
-  nolaHelper: '',
-  nolaProjectsBoard: 5,
-  nolaTodoBoards: '6,2',
   updateCheck: true,
 };
 
@@ -42,9 +38,6 @@ export const ENV: Partial<Record<SettingsKey, string>> = {
   shellBin: 'OTTER_SHELL',
   agyBin: 'OTTER_AGY',
   taskDir: 'OTTER_TASK_DIR',
-  nolaHelper: 'OTTER_NOLA_HELPER',
-  nolaProjectsBoard: 'OTTER_NOLA_PROJECTS',
-  nolaTodoBoards: 'OTTER_NOLA_TODOS',
 };
 
 /** Take effect right away; everything else when Otterdeck starts the next time. */

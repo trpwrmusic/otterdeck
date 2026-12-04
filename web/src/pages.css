@@ -641,10 +641,23 @@
   opacity: 0;
   transition: opacity 0.2s var(--ease);
 }
-.plugin-page:hover .plugin-reload {
+.plugin-frame-wrap {
+  position: relative;
+  height: 100%;
+}
+/* In a project's side panel: the page fills the panel below the switch. */
+.plugin-frame-wrap.panel {
+  flex: 1;
+  min-height: 0;
+  margin: 0 -4px;
+}
+.plugin-frame-wrap.panel .plugin-frame {
+  background: transparent;
+}
+.plugin-frame-wrap:hover .plugin-reload {
   opacity: 0.7;
 }
-.plugin-page .plugin-reload:hover {
+.plugin-frame-wrap .plugin-reload:hover {
   opacity: 1;
 }
 .plugin-broken {

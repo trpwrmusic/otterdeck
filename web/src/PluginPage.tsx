@@ -9,15 +9,22 @@ export function PluginIcon({ plugin, size = 16 }: { plugin: PluginView; size?: n
 }
 
 /** Messages a plugin page may send to Otterdeck (see web/public/plugin-sdk.js). */
-type PluginMsg = { otter: 'open-tab'; projectId: string; tabId: string | null } | { otter: 'toast'; text: string; sub?: string };
+type PluginMsg =
+  | { otter: 'open-tab'; projectId: string; tabId: string | null }
+  | { otter: 'toast'; text: string; sub?: string }
+  | { otter: 'key'; key: string; code: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean };
 
-interface Props {
+interface FrameProps {
   plugin: PluginView;
+  /** Address of the page inside Otterdeck, e.g. /plugins/nola/panel.html?project=… */
+  src: string;
+  className?: string;
   onOpenTab: (projectId: string, tabId: string | null) => void;
   onToast: (text: string, sub?: string) => void;
 }
 
-export function PluginPage({ plugin, onOpenTab, onToast }: Props) {
+/** A plugin page in an iframe, with the loading state and the reload button. */
+export function PluginFrame({ plugin, src, className, onOpenTab, onToast }: FrameProps) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [loaded, setLoaded] = useState(false);
   const [reload, setReload] = useState(0);
@@ -28,13 +35,48 @@ export function PluginPage({ plugin, onOpenTab, onToast }: Props) {
       const m = e.data as PluginMsg;
       if (m?.otter === 'open-tab' && typeof m.projectId === 'string') onOpenTab(m.projectId, m.tabId ?? null);
       else if (m?.otter === 'toast' && typeof m.text === 'string') onToast(m.text.slice(0, 200), m.sub?.slice(0, 300));
+      // A shortcut pressed inside the plugin: handled as if pressed in Otterdeck.
+      else if (m?.otter === 'key' && typeof m.key === 'string')
+        window.dispatchEvent(
+          new KeyboardEvent('keydown', { key: m.key, code: m.code, ctrlKey: !!m.ctrlKey, metaKey: !!m.metaKey, shiftKey: !!m.shiftKey, altKey: !!m.altKey, bubbles: true, cancelable: true }),
+        );
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
   }, [onOpenTab, onToast]);
 
-  useEffect(() => setLoaded(false), [plugin.id, reload]);
+  useEffect(() => setLoaded(false), [src, reload]);
 
+  return (
+    <div className={`plugin-frame-wrap${className ? ' ' + className : ''}`}>
+      <iframe
+        key={`${src}:${reload}`}
+        ref={frame}
+        className={`plugin-frame${loaded ? ' ready' : ''}`}
+        src={src}
+        title={plugin.name}
+        onLoad={() => setLoaded(true)}
+      />
+      {!loaded && (
+        <div className="plugin-loading">
+          <PluginIcon plugin={plugin} size={22} />
+          <span>{plugin.name} wird geladen …</span>
+        </div>
+      )}
+      <button className="plugin-reload icon-btn" title="Plugin neu laden" onClick={() => setReload((n) => n + 1)}>
+        <RotateCw size={14} />
+      </button>
+    </div>
+  );
+}
+
+interface Props {
+  plugin: PluginView;
+  onOpenTab: (projectId: string, tabId: string | null) => void;
+  onToast: (text: string, sub?: string) => void;
+}
+
+export function PluginPage({ plugin, onOpenTab, onToast }: Props) {
   if (plugin.error)
     return (
       <main className="pane plugin-page plugin-broken">
@@ -51,23 +93,7 @@ export function PluginPage({ plugin, onOpenTab, onToast }: Props) {
 
   return (
     <main className="pane plugin-page">
-      <iframe
-        key={`${plugin.id}:${reload}`}
-        ref={frame}
-        className={`plugin-frame${loaded ? ' ready' : ''}`}
-        src={`/plugins/${plugin.id}/`}
-        title={plugin.name}
-        onLoad={() => setLoaded(true)}
-      />
-      {!loaded && (
-        <div className="plugin-loading">
-          <PluginIcon plugin={plugin} size={22} />
-          <span>{plugin.name} wird geladen …</span>
-        </div>
-      )}
-      <button className="plugin-reload icon-btn" title="Plugin neu laden" onClick={() => setReload((n) => n + 1)}>
-        <RotateCw size={14} />
-      </button>
+      <PluginFrame plugin={plugin} src={`/plugins/${plugin.id}/`} onOpenTab={onOpenTab} onToast={onToast} />
     </main>
   );
 }

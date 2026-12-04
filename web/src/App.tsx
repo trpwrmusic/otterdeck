@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Menu, X } from 'lucide-react';
 import type { AppState, Chat, TabView } from '../../shared/types';
 import { api, useAppState, usePersisted } from './api';
@@ -14,6 +14,7 @@ import { shortcutFor } from './shortcuts';
 import { TabBar, usePhone, useVisualViewport, type PhoneSection } from './mobile';
 import { MobileHome } from './MobileHome';
 import { PluginPage } from './PluginPage';
+import type { PanelFocus } from './ChangesPanel';
 import { AppsPage } from './AppsPage';
 import type { View } from './Sidebar';
 
@@ -92,8 +93,8 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
   const [palette, setPalette] = useState(false);
-  /** NOLA task to unfold in the side panel (picked in the search). */
-  const [focusTask, setFocusTask] = useState<number | null>(null);
+  /** A plugin's search result to show in its side-panel tab. */
+  const [panelFocus, setPanelFocus] = useState<PanelFocus | null>(null);
   const selectProject = useCallback(
     (id: string) => {
       setView('project');
@@ -164,6 +165,7 @@ export function App() {
     [selectProject, activate],
   );
   const showPluginToast = useCallback((text: string, sub?: string) => setToast({ text, sub }), []);
+  const panelPlugins = useMemo(() => (state?.plugins ?? []).filter((p) => p.panel && !p.error), [state?.plugins]);
 
   // Select something sensible once the state arrives. A project that was just added may come a
   // moment after the "added" answer; keep it selected for a few seconds instead of jumping away.
@@ -464,9 +466,10 @@ export function App() {
           isRemote={!!state.isRemote}
           server={state.server}
           serverMode={state.serverMode}
-          nola={state.nola}
           agy={state.agy}
-          focusTask={focusTask}
+          plugins={panelPlugins}
+          panelFocus={panelFocus}
+          onOpenPluginTab={openPluginTab}
           activeTab={activeTab}
           onActivate={(id) => activate(project.id, id)}
           onHome={goHome}
@@ -484,11 +487,11 @@ export function App() {
           onOpenChat={(chat) =>
             chat.projectId ? openChat(chat, chat.projectId) : (setView('chats'), setToast({ text: 'Zieh den Chat auf ein Projekt, um ihn dort fortzusetzen.' }))
           }
-          onOpenNola={(t) => {
-            if (t.projectId) {
-              selectProject(t.projectId);
-              setFocusTask(t.id);
-            } else if (t.url) window.open(t.url, '_blank', 'noopener');
+          onOpenPluginResult={(plugin, item) => {
+            if (item.projectId) {
+              selectProject(item.projectId);
+              setPanelFocus({ pluginId: plugin.id, value: item.focus ?? item.id, nonce: Date.now() });
+            } else if (item.url) window.open(item.url, '_blank', 'noopener');
           }}
           onClose={() => setPalette(false)}
         />
