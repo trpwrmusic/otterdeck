@@ -98,7 +98,11 @@ export const api = {
   reveal: (id: string) => call('POST', `/api/projects/${id}/reveal`, {}),
   conversations: (id: string) => call<Conversation[]>('GET', `/api/projects/${id}/conversations`),
   suggestions: () => call<Suggestion[]>('GET', '/api/suggestions'),
-  chats: () => call<Chat[]>('GET', '/api/chats'),
+  /** Recent chats; archived = only the archived ones (otherwise they are left out). */
+  chats: (archived = false) => call<Chat[]>('GET', archived ? '/api/chats?archived=1' : '/api/chats'),
+  archiveChat: (sessionId: string, archived: boolean) => call('POST', '/api/chats/archive', { sessionId, archived }),
+  /** Removes the chat from this computer for good. */
+  deleteChat: (sessionId: string) => call('POST', '/api/chats/delete', { sessionId }),
   /** Claude suggests projects for the recent chats (takes up to a few minutes). */
   sortChats: () => call<ChatSortPlan>('POST', '/api/chats/sort'),
   applyChatSort: (parent: string, projects: ChatSortProject[]) =>

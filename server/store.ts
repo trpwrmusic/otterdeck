@@ -70,6 +70,8 @@ interface Data {
   handoffs?: HandoffRecord[];
   /** Server: the laptop's Otterdeck in the tailnet (for "Zum Laptop"). */
   laptopUrl?: string;
+  /** Session ids of archived chats: Otterdeck doesn't list them (chatArchive.ts). */
+  archived?: string[];
 }
 
 const FILE = path.join(DATA_DIR, 'state.json');
@@ -77,7 +79,7 @@ const FILE = path.join(DATA_DIR, 'state.json');
 function load(): Data {
   try {
     const d = JSON.parse(fs.readFileSync(FILE, 'utf8'));
-    return { version: 1, projects: d.projects ?? [], tabs: d.tabs ?? [], activityV2: d.activityV2, groupIcons: d.groupIcons ?? {}, server: d.server, handoffs: d.handoffs ?? [], laptopUrl: d.laptopUrl };
+    return { version: 1, projects: d.projects ?? [], tabs: d.tabs ?? [], activityV2: d.activityV2, groupIcons: d.groupIcons ?? {}, server: d.server, handoffs: d.handoffs ?? [], laptopUrl: d.laptopUrl, archived: d.archived ?? [] };
   } catch {
     return { version: 1, projects: [], tabs: [] };
   }

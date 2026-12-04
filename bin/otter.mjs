@@ -137,7 +137,7 @@ function openWindow() {
   if (browser) spawn(browser, [`--app=${URL}`], { detached: true, stdio: 'ignore' }).unref();
   if (browser && IS_WIN) tieShortcut(browser);
   else if (IS_WIN) spawn('cmd.exe', ['/c', 'start', '', URL], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
-  else spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [URL], { detached: true, stdio: 'ignore' }).unref();
+  else if (!browser) spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [URL], { detached: true, stdio: 'ignore' }).unref();
 }
 
 const cmd = process.argv[2];

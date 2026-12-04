@@ -882,3 +882,46 @@ input.sort-name:focus {
 .sort-foot .sort-note {
   flex: 1;
 }
+
+/* ---------- chat cards with a "…" menu (Chats page, "Weitermachen") ---------- */
+
+.card-wrap {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+.card-wrap > .chat-card,
+.card-wrap > .conv {
+  flex: 1;
+  min-width: 0;
+}
+.card-wrap .chat-title,
+.card-wrap .conv-title {
+  padding-right: 22px;
+}
+.card-more {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--muted);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.card-wrap:hover .card-more,
+.card-more:focus-visible {
+  opacity: 1;
+}
+.card-more:hover {
+  background: var(--active);
+  color: var(--text);
+}
+@media (hover: none) {
+  .card-more {
+    opacity: 1;
+  }
+}

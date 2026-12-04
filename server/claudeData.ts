@@ -205,7 +205,7 @@ const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 const DIR_NAME = /^[A-Za-z0-9-]+$/;
 
 /** Recent chats across all accounts and folders, newest first. */
-export function allChats(projects: { id: string; path: string }[], limit = 200): Chat[] {
+export function allChats(projects: { id: string; path: string }[], limit = 200, keep: (sessionId: string) => boolean = () => true): Chat[] {
   const files: { file: string; mtime: number; account: string; dir: string; id: string }[] = [];
   for (const acc of listAccounts()) {
     const root = path.join(acc.dir, 'projects');
@@ -229,7 +229,7 @@ export function allChats(projects: { id: string; path: string }[], limit = 200):
   const seen = new Map<string, number>(); // sessionId → index in out
   for (const f of files) {
     if (out.length >= limit) break;
-    if (!SESSION_ID.test(f.id)) continue;
+    if (!SESSION_ID.test(f.id) || !keep(f.id)) continue;
     const dirProject = byDir.get(f.dir.toLowerCase()) ?? null;
     const prev = seen.get(f.id);
     // The same chat in several places: show it once, preferring the copy that belongs to a project.
@@ -295,7 +295,7 @@ function firstPrompt(entries: any[]): string | null {
 }
 
 /** A project's chats from every account, newest first; each one resumes with its own account. */
-export function conversations(projectPath: string, limit = 9): Conversation[] {
+export function conversations(projectPath: string, limit = 9, keep: (sessionId: string) => boolean = () => true): Conversation[] {
   const enc = encodeProjectDir(projectPath);
   const files = listAccounts()
     .flatMap((a) => jsonlFiles(path.join(a.dir, 'projects', enc)).map((f) => ({ ...f, account: a.dir })))
@@ -304,7 +304,7 @@ export function conversations(projectPath: string, limit = 9): Conversation[] {
   const seen = new Set<string>();
   for (const f of files) {
     if (out.length >= limit) break;
-    if (seen.has(f.id)) continue;
+    if (seen.has(f.id) || !keep(f.id)) continue;
     try {
       const info = chatInfo(f.file, f.mtime);
       if (!info.title || info.entrypoint === 'sdk-cli') continue;

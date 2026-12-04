@@ -137,6 +137,8 @@ export function Sidebar(props: Props) {
   /** The notifications card was used or closed once: it doesn't come back (the browser may still say "default"). */
   const [notifyAsked, setNotifyAsked] = usePersisted('otter.notifyAsked', false);
   const [closedGroups, setClosedGroups] = usePersisted<Record<string, boolean>>('otter.closedGroups', {});
+  /** "Letzter Tag" and "Letzte 7 Tage" folded away (like "Älter"). */
+  const [closedSections, setClosedSections] = usePersisted<Record<string, boolean>>('otter.closedSections', {});
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   /** What is being renamed inline: a project (its id) or a group ("group:<name>"), or a new group for a project. */
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -370,6 +372,22 @@ export function Sidebar(props: Props) {
   const entries = (list: Entry[], compact = false) =>
     list.map((e) => (e.kind === 'project' ? row(e.p, { compact }) : groupBlock(e, compact)));
 
+  /** A section you can fold away; while dragging it stays open as a drop target. */
+  const foldSection = (key: string, title: string, list: Entry[]) => {
+    const open = !closedSections[key];
+    return (
+      list.length > 0 && (
+        <div className="section">
+          <button className="section-title section-toggle" onClick={() => setClosedSections((m) => ({ ...m, [key]: open }))}>
+            <ChevronRight size={13} className={open ? 'rot' : ''} /> {title}
+            {!open && <span className="count">{list.length}</span>}
+          </button>
+          {(open || dragging || movingProject) && entries(list, true)}
+        </div>
+      )
+    );
+  };
+
   const section = (title: string, list: Entry[], compact = false, sortable = false) =>
     list.length > 0 && (
       <div className="section">
@@ -464,7 +482,7 @@ export function Sidebar(props: Props) {
       <div className={`sidebar-scroll${dragging ? ' dragging' : ''}${movingProject ? ' moving-project' : ''}`}>
         <Glide
           selector=".row.selected"
-          watch={[selectedId, adding, state.projects.length, showOlder, sort, JSON.stringify(closedGroups), flat([...sections.pinned, ...sections.active]).map((p) => p.id + (p.group ?? '')).join('|')]}
+          watch={[selectedId, adding, state.projects.length, showOlder, JSON.stringify(closedSections), sort, JSON.stringify(closedGroups), flat([...sections.pinned, ...sections.active]).map((p) => p.id + (p.group ?? '')).join('|')]}
         />
         {dragging && <div className="drop-hint">Auf ein Projekt ziehen</div>}
         {movingProject && <div className="drop-hint">Auf ein Projekt oder eine Gruppe ziehen</div>}
@@ -476,8 +494,8 @@ export function Sidebar(props: Props) {
         <LaptopSection state={state} />
         {section('Angepinnt', sections.pinned, false, !sections.active.length)}
         {section('Aktiv', sections.active, false, true)}
-        {section('Letzter Tag', sections.recent, true)}
-        {section('Letzte 7 Tage', sections.week, true)}
+        {foldSection('recent', 'Letzter Tag', sections.recent)}
+        {foldSection('week', 'Letzte 7 Tage', sections.week)}
         {sections.older.length > 0 && (
           <div className="section">
             <button className="section-title section-toggle" onClick={() => setShowOlder(!showOlder)}>

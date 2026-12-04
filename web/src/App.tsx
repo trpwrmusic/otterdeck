@@ -108,7 +108,11 @@ export function App() {
 
   // Short messages from anywhere in the app (e.g. an icon that could not be stored).
   useEffect(() => {
-    const on = (e: Event) => setToast({ text: String((e as CustomEvent).detail) });
+    const on = (e: Event) => {
+      // A plain text, or { text, sub, action } (e.g. "Rückgängig" after archiving a chat).
+      const d = (e as CustomEvent).detail;
+      setToast(d && typeof d === 'object' && typeof d.text === 'string' ? d : { text: String(d) });
+    };
     window.addEventListener('otter:toast', on);
     return () => window.removeEventListener('otter:toast', on);
   }, []);

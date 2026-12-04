@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowRightLeft, CloudUpload, MessageSquare, MoreHorizontal, Orbit, RotateCcw, FileCode2, FileDiff as FileDiffIcon, GitBranch, PanelRight, Plus, Sparkles, SquareTerminal, X } from 'lucide-react';
 import type { AccountView, RemoteView, ServerView, UsageView, CompareMode, Conversation, PluginView, ProjectView, TabView } from '../../shared/types';
 import { api, timeAgo, usePersisted } from './api';
-import { ContextMenu, Dropdown, Kbd, ProjectAvatar, StatusMark } from './bits';
+import { ContextMenu, Dropdown, Kbd, ProjectAvatar, StatusMark, type MenuItem } from './bits';
+import { CardMore, chatMenuItems } from './chatActions';
 import { ChangesPanel, type PanelFocus } from './ChangesPanel';
 import { UsageCard } from './UsageCard';
 import { RemoteCard } from './RemoteCard';
@@ -496,14 +497,18 @@ function StartPage({
 }) {
   const label = (dir: string) => (accounts.length > 1 ? accounts.find((a) => a.dir.toLowerCase() === dir.toLowerCase())?.label : null);
   const [convs, setConvs] = useState<Conversation[] | null>(null);
+  const [changed, setChanged] = useState(0);
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   useEffect(() => {
     let live = true;
-    setConvs(null);
     api.conversations(project.id).then((c) => live && setConvs(c)).catch(() => live && setConvs([]));
     return () => {
       live = false;
     };
-  }, [project.id, project.account]);
+  }, [project.id, project.account, changed]);
+  // A new project: no old list for a moment (archiving reloads in place, without a flicker).
+  useEffect(() => setConvs(null), [project.id]);
+  const menuFor = (c: Conversation, x: number, y: number) => setMenu({ x, y, items: chatMenuItems(c, false, () => setChanged((n) => n + 1)) });
 
   return (
     <div className="start">
@@ -527,27 +532,34 @@ function StartPage({
           <h3>Weitermachen</h3>
           <div className="conv-grid">
             {convs.map((c) => (
-              <button
-                key={c.sessionId}
-                className="conv"
-                onClick={() => (c.provider === 'agy' ? onOpen('agy', c.sessionId) : onOpen('claude', c.sessionId, c.account))}
-              >
-                <span className="conv-title">{c.title}</span>
-                <span className="conv-meta">
-                  {c.provider === 'agy' ? (
-                    <span className="pill quiet tiny agy-pill">
-                      <Orbit size={10} /> Antigravity
-                    </span>
-                  ) : (
-                    label(c.account) && <span className="pill quiet tiny">{label(c.account)}</span>
-                  )}
-                  <span className="conv-time">{timeAgo(c.updatedAt)}</span>
-                </span>
-              </button>
+              <div className="card-wrap" key={c.sessionId}>
+                <button
+                  className="conv"
+                  onClick={() => (c.provider === 'agy' ? onOpen('agy', c.sessionId) : onOpen('claude', c.sessionId, c.account))}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    menuFor(c, e.clientX, e.clientY);
+                  }}
+                >
+                  <span className="conv-title">{c.title}</span>
+                  <span className="conv-meta">
+                    {c.provider === 'agy' ? (
+                      <span className="pill quiet tiny agy-pill">
+                        <Orbit size={10} /> Antigravity
+                      </span>
+                    ) : (
+                      label(c.account) && <span className="pill quiet tiny">{label(c.account)}</span>
+                    )}
+                    <span className="conv-time">{timeAgo(c.updatedAt)}</span>
+                  </span>
+                </button>
+                <CardMore onMenu={(x, y) => menuFor(c, x, y)} />
+              </div>
             ))}
           </div>
         </section>
       )}
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
     </div>
   );
 }
