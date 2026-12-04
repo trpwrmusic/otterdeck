@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { House, MessagesSquare, Settings } from 'lucide-react';
+import { AppWindow, House, MessagesSquare, Settings } from 'lucide-react';
 
 /** Phone-sized window: the same breakpoint as responsive.css and mobile.css. */
 export const PHONE_QUERY = '(max-width: 760px)';
@@ -107,9 +107,9 @@ export function SheetItem({
   );
 }
 
-export type PhoneSection = 'home' | 'chats' | 'settings';
+export type PhoneSection = 'home' | 'chats' | 'apps' | 'settings';
 
-/** The three places of the app on the phone; hidden inside a session, where the chat box needs the edge. */
+/** The places of the app on the phone; hidden inside a session, where the chat box needs the edge. */
 export function TabBar({ section, waiting, onGo }: { section: PhoneSection | null; waiting: number; onGo: (s: PhoneSection) => void }) {
   const item = (s: PhoneSection, label: string, icon: ReactNode, badge?: number) => (
     <button className={section === s ? 'on' : ''} onClick={() => onGo(s)} aria-current={section === s ? 'page' : undefined}>
@@ -124,6 +124,7 @@ export function TabBar({ section, waiting, onGo }: { section: PhoneSection | nul
     <nav className="m-tabbar" aria-label="Bereiche">
       {item('home', 'Start', <House size={22} strokeWidth={section === 'home' ? 2.3 : 1.8} />, waiting)}
       {item('chats', 'Chats', <MessagesSquare size={22} strokeWidth={section === 'chats' ? 2.3 : 1.8} />)}
+      {item('apps', 'Apps', <AppWindow size={22} strokeWidth={section === 'apps' ? 2.3 : 1.8} />)}
       {item('settings', 'Einstellungen', <Settings size={22} strokeWidth={section === 'settings' ? 2.3 : 1.8} />)}
     </nav>
   );

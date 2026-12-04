@@ -259,6 +259,8 @@
   bottom: calc(100% - 6px);
   transform: translateX(-50%);
   width: min(680px, calc(100% - 40px));
+  max-height: min(420px, 55vh);
+  overflow-y: auto;
   background: #121213;
   border-radius: 12px;
   box-shadow: var(--shadow-float);
@@ -268,13 +270,32 @@
 }
 .slash-item {
   display: flex;
-  align-items: center;
-  gap: 12px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
   width: 100%;
-  height: 34px;
+  min-height: 34px;
   padding: 0 10px;
   border-radius: 8px;
   text-align: left;
+}
+.slash-item.two {
+  padding: 7px 10px;
+}
+.slash-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+}
+.slash-args {
+  color: var(--faint);
+}
+.slash-when {
+  font-size: 12px;
+  color: var(--faint);
+  line-height: 1.35;
 }
 .slash-item.sel {
   background: var(--active);
@@ -297,6 +318,74 @@
   font-size: 11.5px;
   color: var(--faint);
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* "/btw": the side question's answer, above the box; not part of the conversation. */
+.btw-card {
+  width: min(680px, calc(100% - 40px));
+  margin: 0 auto 8px;
+  background: var(--raised);
+  border-radius: 14px;
+  box-shadow: var(--shadow-float);
+  padding: 12px 14px;
+  animation: rise 0.16s var(--ease);
+}
+.btw-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--muted);
+}
+.btw-head svg {
+  flex: none;
+  margin-top: 2px;
+}
+.btw-q {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.btw-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: -3px -5px 0 0;
+  border-radius: 7px;
+  color: var(--faint);
+}
+.btw-close:hover {
+  background: var(--active);
+  color: var(--text);
+}
+.btw-a {
+  margin-top: 8px;
+  max-height: min(320px, 40vh);
+  overflow-y: auto;
+  font-size: 13.5px;
+  user-select: text;
+}
+.btw-wait,
+.btw-err {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--faint);
+}
+.btw-err {
+  color: var(--danger, #e5484d);
 }
 
 /* ---------- chat in night shift ---------- */
@@ -951,6 +1040,12 @@
 .msg-copy.done {
   opacity: 1;
 }
+/* Your next message stands on the right: the button goes to the left, under the answer. */
+.msg-claude-wrap.before-user .msg-copy {
+  right: auto;
+  left: 0;
+  z-index: 1;
+}
 
 .mail-card {
   margin: 4px 0 12px;
@@ -1011,7 +1106,8 @@
 }
 .usage-card {
   flex: none;
-  margin: 10px 0 12px;
+  /* Cards in a row (limits, phone, server): 10 px between them, 10 px above the first. */
+  margin: 0 0 10px;
   padding: 12px 14px 12px;
   border-radius: 12px;
   background: var(--raised);
@@ -1086,8 +1182,8 @@
 
 /* ---------- phone access card ---------- */
 
-.remote-card {
-  margin-top: 0;
+.usage-card:not(.usage-card + .usage-card) {
+  margin-top: 10px;
 }
 .usage-title {
   display: inline-flex;
@@ -1244,181 +1340,8 @@
   }
 }
 
-/* ---------- NOLA tab in the side panel ---------- */
+/* ---------- spinning refresh icons ---------- */
 
-.nola-panel {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  flex: 1;
-}
-.nola-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 2px 6px 4px;
-}
-.nola-label {
-  font-size: 12px;
-  color: var(--faint);
-  font-weight: 500;
-}
-.nola-list {
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding-bottom: 8px;
-}
-.nola-task {
-  border-radius: 10px;
-  transition: background 0.15s;
-}
-.nola-task:hover,
-.nola-task.open {
-  background: var(--raised);
-}
-.nola-task.card {
-  background: var(--raised);
-  margin-bottom: 6px;
-}
-.nola-task.card .nola-title {
-  font-weight: 600;
-}
-.nola-head {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  text-align: left;
-  color: var(--text);
-  font: 13px/1.35 var(--font);
-}
-.nola-check {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 5px;
-  border: 1.5px solid var(--control);
-  color: #0b0b0c;
-  transition: background 0.15s, border-color 0.15s, transform 0.1s var(--spring);
-}
-.nola-check:hover {
-  border-color: var(--muted);
-}
-.nola-check:active {
-  transform: scale(0.88);
-}
-.nola-check.on {
-  background: var(--positive);
-  border-color: var(--positive);
-}
-.nola-title {
-  flex: 1;
-  min-width: 0;
-}
-.nola-task.done .nola-title {
-  color: var(--faint);
-  text-decoration: line-through;
-}
-.nola-meta {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  color: var(--faint);
-}
-.nola-due.over {
-  color: var(--waiting);
-}
-.nola-chev {
-  transition: transform 0.2s var(--spring);
-}
-.nola-chev.rot {
-  transform: rotate(90deg);
-}
-.nola-body {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 0 10px 10px 36px;
-}
-.nola-task.card .nola-body {
-  padding-left: 10px;
-}
-.nola-desc {
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: var(--muted);
-  white-space: pre-wrap;
-  max-height: 180px;
-  overflow-y: auto;
-}
-.nola-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.nola-tag,
-.nola-col {
-  height: 20px;
-  padding: 0 8px;
-  border-radius: 99px;
-  background: var(--active);
-  font-size: 11px;
-  line-height: 20px;
-  color: var(--muted);
-}
-.nola-col {
-  background: none;
-  color: var(--faint);
-}
-.nola-subs {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.nola-subtask {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  font-size: 12.5px;
-  color: var(--text);
-  cursor: pointer;
-}
-.nola-subtask input {
-  margin-top: 2px;
-  accent-color: var(--positive);
-}
-.nola-subtask.on span {
-  color: var(--faint);
-  text-decoration: line-through;
-}
-.nola-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.nola-actions .copy-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  text-decoration: none;
-  line-height: 26px;
-}
-.nola-none {
-  padding: 4px 10px;
-}
-.nola-done-toggle {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-top: 6px;
-}
 .spin {
   animation: spin 0.9s linear infinite;
 }
@@ -1429,6 +1352,37 @@
 }
 
 /* side-panel cards that fold to one line */
+/* Folded limits: the one number that matters, with a small bar. */
+.usage-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.usage-mini-bar {
+  width: 44px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--active);
+  overflow: hidden;
+}
+.usage-mini-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--text);
+}
+.usage-mini.warm .usage-mini-bar span {
+  background: #e5a93d;
+}
+.usage-mini.hot .usage-mini-bar span {
+  background: var(--danger, #e5484d);
+}
+.usage-mini .usage-pct {
+  color: var(--text);
+  font-weight: 600;
+}
 .usage-card.fold .usage-head {
   cursor: pointer;
   user-select: none;
@@ -2247,4 +2201,269 @@
 .ask-review-a {
   font-weight: 500;
   color: var(--text);
+}
+.remote-card .usage-head {
+  justify-content: flex-start;
+  align-items: center;
+}
+.remote-card .usage-account {
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.remote-qr-btn {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: -4px -4px -4px 0;
+  border-radius: 7px;
+  color: var(--muted);
+}
+.remote-qr-btn:hover,
+.remote-qr-btn.on {
+  background: var(--active);
+  color: var(--text);
+}
+
+/* ---------- voice input in the chat box ---------- */
+
+.voice {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+/* small handle left of the mic: language and microphone */
+.voice-more {
+  width: 18px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--faint);
+  opacity: 0;
+  transition: opacity 0.15s, background 0.15s, color 0.15s;
+}
+.composer:hover .voice-more,
+.voice-more:focus-visible,
+.voice-more[aria-expanded='true'] {
+  opacity: 1;
+}
+.voice-more:hover,
+.voice-more[aria-expanded='true'] {
+  background: var(--active);
+  color: var(--text);
+}
+.voice-mic {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.composer-bar .voice-menu {
+  left: auto;
+  right: -46px;
+  width: min(300px, calc(100vw - 24px));
+}
+.voice-menu-head {
+  padding: 8px 10px 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--faint);
+}
+.voice-menu .mode-item > svg:last-child {
+  align-self: center;
+  color: var(--faint);
+}
+.voice-menu .mode-item:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.voice-menu .mode-item:disabled:hover {
+  background: none;
+  color: var(--muted);
+}
+.voice-menu-note {
+  padding: 8px 10px 6px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--faint);
+}
+.voice-menu-back {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.voice-menu-back:hover {
+  background: var(--active);
+  color: var(--text);
+}
+.voice-menu-list {
+  max-height: min(320px, 50vh);
+  overflow-y: auto;
+}
+.voice-menu-list .mode-item {
+  align-items: center;
+  padding: 7px 10px;
+}
+.voice-menu-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  color: var(--faint);
+}
+.voice-menu-close:hover {
+  background: var(--active);
+  color: var(--text);
+}
+
+/* listening: the words take the place of the text field */
+.composer.listening,
+.composer.listening:focus-within {
+  border-color: #4a4a50;
+}
+.voice-live {
+  padding: 6px 8px 4px;
+  min-height: 34px;
+  max-height: 240px;
+  overflow-y: auto;
+  font-size: 14.5px;
+  line-height: 22px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.voice-draft {
+  color: var(--muted);
+}
+.voice-words {
+  color: var(--text);
+}
+.voice-hint {
+  color: var(--faint);
+}
+.voice-caret {
+  display: inline-block;
+  width: 2px;
+  height: 17px;
+  margin-left: 2px;
+  vertical-align: -3px;
+  border-radius: 1px;
+  background: var(--text);
+  animation: voice-caret 1s steps(1) infinite;
+}
+@keyframes voice-caret {
+  50% {
+    opacity: 0;
+  }
+}
+.voice-row {
+  gap: 4px;
+}
+.voice-dot {
+  width: 8px;
+  height: 8px;
+  margin: 0 4px 0 10px;
+  border-radius: 50%;
+  background: var(--danger, #e5484d);
+  box-shadow: 0 0 0 0 rgba(229, 72, 77, 0.5);
+  animation: voice-dot 1.6s var(--ease) infinite;
+}
+.voice-dot.busy {
+  background: var(--faint);
+  animation: none;
+}
+@keyframes voice-dot {
+  0% {
+    box-shadow: 0 0 0 0 rgba(229, 72, 77, 0.45);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 7px rgba(229, 72, 77, 0);
+  }
+}
+.voice-status {
+  min-width: 34px;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.voice-bars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 18px;
+  margin: 0 6px 0 2px;
+}
+.voice-bars span {
+  width: 3px;
+  height: 18px;
+  border-radius: 2px;
+  background: var(--muted);
+  transform-origin: center;
+  transition: transform 0.12s linear;
+}
+.voice-by {
+  font-size: 12px;
+  color: var(--faint);
+  white-space: nowrap;
+}
+.voice-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 2px 4px 4px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(229, 72, 77, 0.1);
+  color: #f2a6a8;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.voice-error span {
+  flex: 1;
+}
+.voice-error button {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  color: inherit;
+  opacity: 0.8;
+}
+.voice-error button:hover {
+  opacity: 1;
+  background: rgba(229, 72, 77, 0.16);
+}
+@media (max-width: 760px) {
+  .voice-more {
+    opacity: 1;
+    height: 40px;
+    width: 20px;
+  }
+  .voice-by {
+    display: none;
+  }
+  .voice-live {
+    font-size: 16px;
+    line-height: 24px;
+  }
+}
+@media (hover: none) {
+  .voice-more {
+    opacity: 1;
+  }
 }

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { AppWindow, ArrowUpCircle, Check, Copy, FolderOpen, KanbanSquare, Laptop, Network, RefreshCw, Server, Smartphone, SquareTerminal, TriangleAlert } from 'lucide-react';
+import { AppWindow, ArrowUpCircle, Check, Copy, FolderOpen, Laptop, Network, RefreshCw, Server, Smartphone, SquareTerminal, TriangleAlert } from 'lucide-react';
 import type { AppState, Settings, SettingsKey, SettingsView } from '../../shared/types';
 import { api, timeAgo } from './api';
 import { Glide } from './Glide';
+import { ChatSorter } from './ChatSorter';
 
 // ---------- building blocks ----------
 
@@ -115,10 +116,6 @@ const LABELS: Partial<Record<SettingsKey, string>> = {
   shellBin: 'Shell',
   agyBin: 'Antigravity',
   taskDir: 'Aufgabenordner',
-  nolaEnabled: 'NOLA',
-  nolaHelper: 'NOLA-Helfer',
-  nolaProjectsBoard: 'NOLA-Projektboard',
-  nolaTodoBoards: 'NOLA-Aufgabenboards',
 };
 
 // ---------- the page ----------
@@ -327,6 +324,12 @@ export function SettingsPage({ state }: { state: AppState }) {
           >
             <Toggle label="Gemeinsames Gedächtnis" on={v.sharedMemory} onChange={(on) => save({ sharedMemory: on })} />
           </Row>
+          <Row title="Code-Änderungen aufgeklappt" hint="Änderungen an Dateien zeigen im Chat gleich den Unterschied. Aus: nur der Dateiname, aufklappen per Klick.">
+            <Toggle label="Code-Änderungen aufgeklappt" on={v.editsOpen} onChange={(on) => save({ editsOpen: on })} />
+          </Row>
+          <Row title="Chats ordnen" hint="Claude schlägt Projekte für deine letzten Chats vor, nach Ordner und Thema." wide>
+            <ChatSorter home={state.home} sep={state.sep} />
+          </Row>
           <Row title="Zusätzliche Startargumente" hint="Werden jedem neuen Claude-Tab mitgegeben, zum Beispiel --permission-mode default." fixed={view.fixed.claudeArgs} wide>
             <Field k="claudeArgs" view={view} save={save} placeholder="keine" />
           </Row>
@@ -406,27 +409,6 @@ export function SettingsPage({ state }: { state: AppState }) {
                 <Field k="tailnetProxy" view={view} save={save} placeholder="keiner" />
               </Row>
             </Group>
-
-            {win && (
-              <Group title="NOLA" icon={<KanbanSquare size={16} />}>
-                <Row title="NOLA anbinden" hint="Projektkarten und Aufgaben aus NOLA im Seitenbereich. Braucht den Helfer nola.ps1." fixed={view.fixed.nolaEnabled}>
-                  <Toggle label="NOLA anbinden" on={v.nolaEnabled} onChange={(on) => save({ nolaEnabled: on })} />
-                </Row>
-                {v.nolaEnabled && (
-                  <>
-                    <Row title="Helfer" fixed={view.fixed.nolaHelper} wide>
-                      <Field k="nolaHelper" view={view} save={save} placeholder={view.found.nolaHelper} />
-                    </Row>
-                    <Row title="Projektboard" hint="ID des Boards mit einer Karte pro Projekt." fixed={view.fixed.nolaProjectsBoard}>
-                      <Field k="nolaProjectsBoard" view={view} save={save} number placeholder="5" />
-                    </Row>
-                    <Row title="Aufgabenboards" hint="IDs, durch Komma getrennt." fixed={view.fixed.nolaTodoBoards}>
-                      <Field k="nolaTodoBoards" view={view} save={save} placeholder="6,2" mono={false} />
-                    </Row>
-                  </>
-                )}
-              </Group>
-            )}
 
             <Group title="Daten" icon={<FolderOpen size={16} />}>
               <Row title="Datenordner" hint="Projekte, Tabs, Einstellungen und Protokoll." wide>

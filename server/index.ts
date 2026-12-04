@@ -3,16 +3,17 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
-import type { AppState, EventMsg, FolderEntry, FolderListing, FolderRoot, ProjectView, SettingsView, TermClientMsg } from '../shared/types.ts';
+import type { AppState, ChatClientMsg, EventMsg, FolderEntry, FolderListing, FolderRoot, ProjectView, SettingsView, TermClientMsg } from '../shared/types.ts';
 import { claudeBin, DATA_DIR, DEFAULT_CLAUDE_DIR, DEV, DEV_WEB_PORT, findClaude, FOUND_SHELL, HOOK_TOKEN, HOST, ICON_DIR, PORT, SERVER_MODE, UPLOAD_DIR, WEB_DIST, HOME } from './config.ts';
-import { recordUsage, usageViews } from './usage.ts';
+import { recordUsage, refreshModelLimits, usageViews } from './usage.ts';
 import { FOUND_TASK_DIR, bringBack, closeTask, connectToken, handOff, pollServer, receiveUpload, resultBundle, resultTranscript, serverInfo, serverView, setServer, startTask, storeToken } from './handoff.ts';
 import { AGY_AVAILABLE, FOUND_AGY, agyConversations } from './agy.ts';
 import { laptopView, pollLaptopNow, startLaptopPoll } from './laptop.ts';
 import { models, validModel } from './models.ts';
 import { continuePrompt, exportChat } from './continue.ts';
-import { FOUND_NOLA, NOLA_AVAILABLE, projectFor, claudePrompt, moveTask, projectTasks, searchTasks, setSubtask, taskDetail } from './nola.ts';
-import { FOUND_TAILSCALE, isRemote, refreshRemote, remoteAllowed, remoteView, setRemote, trackDevice } from './remote.ts';
+import { setVoiceDevice, setVoiceLanguage, voiceClosed, voiceRequest, voiceView } from './voice.ts';
+import { foundTailscale, isRemote, refreshRemote, remoteAllowed, remoteView, setRemote, trackDevice } from './remote.ts';
+import { applyChatSort, planChatSort } from './chatSort.ts';
 import { allChats, attachChat, conversations, lastChatAt, listAccounts, slashCommands, suggestions } from './claudeData.ts';
 import { changes, fileDiff, listDir, readFile, safeJoin } from './git.ts';
 import { imageHeaders, localImage, TEMP_DIR, toolImage } from './images.ts';
@@ -25,6 +26,8 @@ import { fileEvents, keepWatching } from './watch.ts';
 import { ENV, envFixed, needsRestart, savedSettings, settings, updateSettings } from './settings.ts';
 import { checkForUpdate, installUpdate, updatable, updateView, watchReleases } from './release.ts';
 import { autostartOn, setAutostart } from './autostart.ts';
+import { addManual, appsLocal, appsView, forward, otherOtterdeck, removeManual, setPref, shareLocal, unshareLocal } from './apps.ts';
+import { callPluginServer, pluginFile, pluginViews, storeGet, storeSet, watchPlugins } from './plugins.ts';
 
 writeHookSettings();
 
@@ -139,7 +142,6 @@ function state(): AppState {
     remote: remoteView(),
     server: serverView(),
     serverMode: SERVER_MODE,
-    nola: NOLA_AVAILABLE,
     agy: AGY_AVAILABLE,
     laptopUrl: SERVER_MODE ? data.laptopUrl ?? null : null,
     laptop: laptopView(),
@@ -148,7 +150,9 @@ function state(): AppState {
     version: version(),
     update: { ...update },
     setup: !settings().setupDone,
+    editsOpen: settings().editsOpen,
     release: release(),
+    plugins: pluginViews(),
   };
 }
 
@@ -179,9 +183,8 @@ function settingsView(): SettingsView {
       claude: ((f) => (fs.existsSync(f) ? f : null))(findClaude()),
       claudeVersion: fs.existsSync(claudeBin()) ? claudeVersion : null,
       shell: FOUND_SHELL,
-      tailscale: FOUND_TAILSCALE ?? null,
+      tailscale: foundTailscale(),
       agy: fs.existsSync(FOUND_AGY) ? FOUND_AGY : null,
-      nolaHelper: FOUND_NOLA,
       taskDir: FOUND_TASK_DIR,
     },
     platform: process.platform,
@@ -225,8 +228,23 @@ async function readBody(req: http.IncomingMessage, limit = 2_000_000): Promise<a
     if (size > limit) throw new Error('too large');
     chunks.push(c);
   }
-  const s = Buffer.concat(chunks).toString('utf8');
+  const s = decodeText(Buffer.concat(chunks));
   return s ? JSON.parse(s) : {};
+}
+
+const utf8 = new TextDecoder('utf-8', { fatal: true });
+const cp1252 = new TextDecoder('windows-1252');
+/**
+ * UTF-8, and Windows-1252 when the bytes are no valid UTF-8. Some Windows tools (curl from Git Bash,
+ * PowerShell 5.1) send umlauts in the ANSI code page; read as UTF-8 an "ö" became "\uFFFD", and a
+ * project folder or a message with that character was created without any warning.
+ */
+function decodeText(buf: Buffer): string {
+  try {
+    return utf8.decode(buf);
+  } catch {
+    return cp1252.decode(buf);
+  }
 }
 
 const TYPES: Record<string, string> = {
@@ -437,6 +455,7 @@ const server = http.createServer(async (req, res) => {
       const t = tabs.get(tab);
       const account = t?.view().account;
       if (account && rate_limits && recordUsage(account, rate_limits)) events.emit('change');
+      if (account && rate_limits) refreshModelLimits(account, () => events.emit('change'));
       if (t && typeof model === 'string' && model && model !== t.modelLabel) {
         t.modelLabel = model.slice(0, 60);
         events.emit('change');
@@ -453,12 +472,76 @@ const server = http.createServer(async (req, res) => {
 
     if (parts[0] !== 'api') {
       if (!trusted(req, false)) return json(res, 403, { error: 'host' });
+      // A plugin's page: /plugins/<id>/<file>
+      if (parts[0] === 'plugins' && parts[1]) {
+        if (url.pathname === `/plugins/${parts[1]}`) {
+          res.writeHead(301, { location: `/plugins/${parts[1]}/` });
+          return res.end();
+        }
+        const file = pluginFile(parts[1], decodeURIComponent(parts.slice(2).join('/')));
+        if (!file) return json(res, 404, { error: 'not found' });
+        res.writeHead(200, { 'content-type': TYPES[path.extname(file).toLowerCase()] ?? 'application/octet-stream', 'cache-control': 'no-cache' });
+        return fs.createReadStream(file).pipe(res);
+      }
       return serveStatic(req, res);
     }
 
     if (!trusted(req, method !== 'GET')) return json(res, 403, { error: 'origin' });
 
     if (url.pathname === '/api/ping') return json(res, 200, { app: 'otterdeck' });
+
+    // ---------- apps in the tailnet (apps.ts) ----------
+    if (parts[1] === 'apps') {
+      try {
+        if (url.pathname === '/api/apps' && method === 'GET') return json(res, 200, await appsView(url.searchParams.has('fresh')));
+        if (url.pathname === '/api/apps/local' && method === 'GET') return json(res, 200, await appsLocal(url.searchParams.has('fresh')));
+        if (method === 'POST') {
+          const body = await readBody(req);
+          if (url.pathname === '/api/apps/pref') {
+            setPref(String(body.id), body);
+            return json(res, 200, { ok: true });
+          }
+          if (url.pathname === '/api/apps/manual') return json(res, 200, { id: addManual(String(body.url ?? '')) });
+          if (url.pathname === '/api/apps/manual/remove') return json(res, 200, { ok: removeManual(String(body.id)) });
+          // Share / unshare: on this device, or sent on to the Otterdeck of the device the app runs on.
+          if (url.pathname === '/api/apps/share' || url.pathname === '/api/apps/unshare') {
+            const other = typeof body.device === 'string' && !body.here ? otherOtterdeck(body.device) : null;
+            if (other) return json(res, 200, await forward(other, url.pathname, { ...body, here: true }));
+            if (url.pathname === '/api/apps/share') await shareLocal(Number(body.port));
+            else await unshareLocal(String(body.id));
+            return json(res, 200, { ok: true });
+          }
+        }
+      } catch (err) {
+        return json(res, 400, { error: (err as Error).message });
+      }
+      return json(res, 404, { error: 'not found' });
+    }
+
+    // ---------- plugins (plugins.ts) ----------
+    if (parts[1] === 'plugins' && parts[2]) {
+      const id = parts[2];
+      try {
+        if (parts[3] === 'store' && parts[4] && !parts[5]) {
+          if (method === 'GET') return json(res, 200, { value: storeGet(id, parts[4]) });
+          if (method === 'PUT') {
+            const { value } = await readBody(req, 5_000_000);
+            storeSet(id, parts[4], value);
+            return json(res, 200, { ok: true });
+          }
+        }
+        if (parts[3] === 'x') {
+          const query: Record<string, string> = {};
+          url.searchParams.forEach((v, k) => (query[k] = v));
+          const body = method === 'GET' || method === 'HEAD' ? null : await readBody(req, 5_000_000);
+          const r = await callPluginServer(id, { method, path: '/' + parts.slice(4).join('/'), query, body });
+          return json(res, r.status, r.body);
+        }
+      } catch (err) {
+        return json(res, 400, { error: (err as Error).message });
+      }
+      return json(res, 404, { error: 'not found' });
+    }
     if (url.pathname === '/api/models') return json(res, 200, await models());
     // ---------- server side of "Auf Server abgeben" (handoff.ts) ----------
     if (url.pathname === '/api/server/info') return json(res, 200, serverInfo());
@@ -526,51 +609,6 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
-    // ---------- NOLA (nola.ts) ----------
-    if (parts[1] === 'nola') {
-      try {
-        if (parts[2] === 'search') {
-          const list = data.projects.map((p) => ({ id: p.id, name: p.name ?? '', group: p.group ?? null, folder: path.basename(p.path), nolaCard: p.nolaCard }));
-          const found = await searchTasks(url.searchParams.get('q') ?? '');
-          return json(res, 200, found.map((t) => ({ ...t, projectId: projectFor(t, list)?.id ?? null })));
-        }
-        if (parts[2] === 'project' && parts[3]) {
-          const p = data.projects.find((x) => x.id === parts[3]);
-          if (!p) return json(res, 404, { error: 'Projekt fehlt.' });
-          if (method === 'PATCH') {
-            const card = Number((await readBody(req)).card);
-            p.nolaCard = card > 0 ? card : undefined;
-            save();
-          }
-          return json(res, 200, await projectTasks({ name: p.name ?? '', group: p.group ?? null, folder: path.basename(p.path), nolaCard: p.nolaCard }, url.searchParams.has('fresh')));
-        }
-        if (parts[2] === 'task' && parts[3]) {
-          const id = Number(parts[3]);
-          if (!parts[4]) return json(res, 200, await taskDetail(id));
-          if (parts[4] === 'subtask' && method === 'POST') {
-            const body = await readBody(req);
-            await setSubtask(id, Number(body.index), !!body.checked);
-            return json(res, 200, await taskDetail(id));
-          }
-          if (parts[4] === 'move' && method === 'POST') {
-            const to = String((await readBody(req)).to);
-            await moveTask(id, to === 'done' ? 'done' : to === 'doing' ? 'doing' : 'open');
-            return json(res, 200, await taskDetail(id));
-          }
-          if (parts[4] === 'claude' && method === 'POST') {
-            const projectId = String((await readBody(req)).projectId);
-            const p = data.projects.find((x) => x.id === projectId);
-            if (!p) return json(res, 404, { error: 'Projekt fehlt.' });
-            const { prompt } = await claudePrompt(id);
-            const tab = createTab(p.id, 'claude', undefined, prompt);
-            return json(res, 200, { tabId: tab.rec.id });
-          }
-        }
-        return json(res, 404, { error: 'not found' });
-      } catch (err) {
-        return json(res, 502, { error: (err as Error).message });
-      }
-    }
 
     // ---------- laptop side ----------
     if (url.pathname === '/api/server' && method === 'POST') {
@@ -617,6 +655,28 @@ const server = http.createServer(async (req, res) => {
       }
       events.emit('change');
       return json(res, 200, remoteView());
+    }
+    if (url.pathname === '/api/voice' && method === 'GET') {
+      return json(res, 200, await voiceView(!isRemote(req)));
+    }
+    if (url.pathname === '/api/voice/language' && method === 'POST') {
+      const body = await readBody(req);
+      try {
+        setVoiceLanguage(String(body.language ?? ''));
+      } catch (err) {
+        return json(res, 400, { error: (err as Error).message });
+      }
+      return json(res, 200, await voiceView(!isRemote(req)));
+    }
+    if (url.pathname === '/api/voice/device' && method === 'POST') {
+      if (isRemote(req)) return json(res, 403, { error: 'Das Mikrofon des PCs lässt sich nur am PC wählen.' });
+      const body = await readBody(req);
+      try {
+        await setVoiceDevice(String(body.id ?? ''));
+      } catch (err) {
+        return json(res, 400, { error: (err as Error).message });
+      }
+      return json(res, 200, await voiceView(true));
     }
     if (url.pathname === '/api/restart' && method === 'POST') {
       const body = await readBody(req);
@@ -744,6 +804,26 @@ const server = http.createServer(async (req, res) => {
         tabId = existing ? existing.rec.id : createTab(p.id, 'claude', String(body.sessionId), undefined, String(body.account)).rec.id;
       }
       return json(res, 200, { ...result, tabId });
+    }
+
+    // /api/chats/sort – Claude suggests projects for your recent chats; /apply takes the suggestion.
+    if (url.pathname === '/api/chats/sort' && method === 'POST') {
+      try {
+        return json(res, 200, await planChatSort(data.projects));
+      } catch (err) {
+        return json(res, 400, { error: (err as Error).message });
+      }
+    }
+    if (url.pathname === '/api/chats/sort/apply' && method === 'POST') {
+      const body = await readBody(req);
+      const result = applyChatSort(body, data.projects, (rec) => {
+        data.projects.push(rec);
+        branches.set(rec.id, readBranch(rec.path));
+      });
+      save();
+      pollLastChats();
+      events.emit('change');
+      return json(res, 200, result);
     }
 
     // /api/groups/icon?name=… – a group's own icon (GET, PUT with the picture as body, DELETE)
@@ -876,6 +956,14 @@ const server = http.createServer(async (req, res) => {
         if ('pinned' in body) p.pinned = !!body.pinned || undefined;
         if ('account' in body) p.account = body.account || undefined;
         if ('group' in body) p.group = String(body.group ?? '').trim() || undefined;
+        // Another folder for the project (moved or renamed). Open tabs keep the old one until they restart.
+        if ('path' in body && !p.free) {
+          const dir = path.resolve(String(body.path ?? '').trim());
+          if (!body.path || !fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) return json(res, 400, { error: 'Diesen Ordner gibt es nicht.' });
+          if (data.projects.some((x) => x !== p && samePath(x.path, dir))) return json(res, 400, { error: 'Diesen Ordner hat schon ein anderes Projekt.' });
+          p.path = dir;
+          branches.set(p.id, readBranch(dir));
+        }
         save();
         events.emit('change');
         return json(res, 200, { ok: true });
@@ -1039,6 +1127,16 @@ const server = http.createServer(async (req, res) => {
         const ok = await tabs.get(id)!.type(text);
         return json(res, ok ? 200 : 409, ok ? { ok } : { error: 'Der Tab läuft gerade nicht.' });
       }
+      if (parts[3] === 'btw' && method === 'POST') {
+        const body = await readBody(req);
+        const question = String(body.question ?? '').trim();
+        if (!question) return json(res, 400, { error: 'Leere Frage.' });
+        try {
+          return json(res, 200, { answer: await tabs.get(id)!.btw(question) });
+        } catch (err) {
+          return json(res, 502, { error: (err as Error).message });
+        }
+      }
       if (parts[3] === 'screen') return json(res, 200, tabs.get(id)!.screen());
       if (parts[3] === 'mode' && method === 'POST') {
         const body = await readBody(req);
@@ -1112,7 +1210,22 @@ server.on('upgrade', (req, socket, head) => {
       const tab = tabs.get(url.searchParams.get('tab') ?? '');
       if (!tab || (tab.rec.kind !== 'claude' && tab.rec.kind !== 'agy')) return ws.close(4404, 'tab');
       tab.attachChat(ws);
-      ws.on('close', () => tab.detachChat(ws));
+      const remote = isRemote(req);
+      ws.on('message', (raw) => {
+        let msg: ChatClientMsg;
+        try {
+          msg = JSON.parse(String(raw));
+        } catch {
+          return;
+        }
+        if (msg?.t === 'older' && typeof msg.cursor === 'string') tab.sendOlder(ws, msg.cursor);
+        // Claude Code records with this computer's microphone: only for a window on this computer.
+        if (msg?.t === 'voice' && !remote) voiceRequest(tab, ws, msg.action);
+      });
+      ws.on('close', () => {
+        voiceClosed(tab, ws);
+        tab.detachChat(ws);
+      });
       return;
     }
     if (url.pathname === '/ws/term') {
@@ -1194,6 +1307,7 @@ function shutdown() {
 
 watchForUpdates(() => events.emit('change'));
 watchReleases(() => events.emit('change'));
+watchPlugins(() => events.emit('change'));
 let restartTimer: NodeJS.Timeout | null = null;
 
 /**

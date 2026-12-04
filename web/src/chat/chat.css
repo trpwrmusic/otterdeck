@@ -17,6 +17,18 @@
   flex: 1;
   overflow-y: auto;
   user-select: text;
+  /* Older items go in front by script, which keeps your place itself. */
+  overflow-anchor: none;
+}
+.chat-older {
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-3);
+  padding: 6px 12px;
 }
 .chat-inner {
   max-width: 820px;
@@ -30,6 +42,77 @@
   color: var(--text-2);
   text-align: center;
   padding: 18vh 0;
+}
+.chat-starting {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 16vh 0;
+  color: var(--text-2);
+  animation: starting-in 0.4s ease-out both;
+}
+.chat-starting strong {
+  margin-top: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+.chat-starting-sub {
+  font-size: 13px;
+  color: var(--text-3);
+}
+.chat-starting-mark {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  animation: starting-breathe 2.4s ease-in-out infinite;
+}
+.chat-starting-swap {
+  animation: starting-swap 0.35s ease-out both;
+}
+.chat-starting.ready .chat-starting-mark {
+  animation: none;
+  transition: transform 0.4s ease, box-shadow 0.4s ease;
+}
+.chat-starting.ready .chat-starting-dots {
+  opacity: 0;
+  transform: translateY(4px);
+}
+.chat-starting-dots {
+  transition: opacity 0.3s ease, transform 0.3s ease;
+  display: flex;
+  gap: 5px;
+  margin-top: 10px;
+}
+.chat-starting-dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--text-3);
+  animation: starting-dot 1.2s ease-in-out infinite;
+}
+.chat-starting-dots i:nth-child(2) { animation-delay: 0.15s; }
+.chat-starting-dots i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes starting-in {
+  from { opacity: 0; transform: translateY(6px); }
+}
+@keyframes starting-swap {
+  from { opacity: 0; transform: translateY(4px); }
+}
+@keyframes starting-breathe {
+  50% { transform: scale(1.06); box-shadow: 0 0 0 8px color-mix(in srgb, var(--accent) 6%, transparent); }
+}
+@keyframes starting-dot {
+  0%, 100% { opacity: 0.25; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-3px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-starting, .chat-starting-mark, .chat-starting-swap, .chat-starting-dots i { animation: none; }
 }
 .chat-note {
   align-self: center;

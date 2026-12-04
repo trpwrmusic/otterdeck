@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { askControl, claudeEnv } from './claudeOnce.ts';
 import { DATA_DIR } from './config.ts';
 import type { UsageView, UsageWindow } from '../shared/types.ts';
 
@@ -33,8 +34,10 @@ function toMs(v: unknown): number | null {
 }
 
 function windowOf(key: string, label: string, w: any): UsageWindow | null {
-  if (!w || typeof w.used_percentage !== 'number') return null;
-  return { key, label, percent: Math.max(0, Math.min(100, w.used_percentage)), resetsAt: toMs(w.resets_at) };
+  // The main windows say used_percentage; the per-model ones (model_scoped, e.g. Fable) utilization.
+  const pct = typeof w?.used_percentage === 'number' ? w.used_percentage : typeof w?.utilization === 'number' ? w.utilization : null;
+  if (pct === null) return null;
+  return { key, label, percent: Math.max(0, Math.min(100, pct)), resetsAt: toMs(w.resets_at) };
 }
 
 export function recordUsage(account: string, raw: any) {
@@ -46,7 +49,8 @@ export function recordUsage(account: string, raw: any) {
   }
   if (Array.isArray(raw.model_scoped))
     raw.model_scoped.forEach((m: any, i: number) => {
-      const w = windowOf(`model_${i}`, `Woche, ${m?.display_name ?? 'Modell'}`, m);
+      const name = typeof m?.display_name === 'string' && m.display_name.trim() ? m.display_name.trim() : null;
+      const w = windowOf(name ? `model_${name.toLowerCase()}` : `model_${i}`, `Woche, ${name ?? 'Modell'}`, m);
       if (w) windows.push(w);
     });
   if (!windows.length) return false;
@@ -63,6 +67,46 @@ export function recordUsage(account: string, raw: any) {
   return false;
 }
 
+// ---------- per-model weekly limits (e.g. Fable) ----------
+// Claude Code doesn't hand them to the status line, only to the SDK's "get_usage" request. We ask
+// for them at most every 10 minutes per account, when its status line reports (it is in use).
+
+const SCOPED_FILE = path.join(DATA_DIR, 'usage-models.json');
+let scoped: Record<string, { at: number; windows: UsageWindow[] }> = {};
+try {
+  scoped = JSON.parse(fs.readFileSync(SCOPED_FILE, 'utf8'));
+} catch {}
+const scopedAsked = new Map<string, number>();
+
+export function refreshModelLimits(account: string, onChange: () => void) {
+  const k = accountKey(account);
+  if (Date.now() - (scopedAsked.get(k) ?? 0) < 10 * 60_000) return;
+  scopedAsked.set(k, Date.now());
+  askControl(['get_usage'], { env: claudeEnv(account), timeout: 60_000 })
+    .then((r) => {
+      const limits = r.get_usage?.rate_limits?.limits;
+      if (!Array.isArray(limits)) return;
+      const windows: UsageWindow[] = [];
+      for (const l of limits) {
+        const name = l?.kind === 'weekly_scoped' ? l.scope?.model?.display_name : null;
+        if (typeof name !== 'string' || !name.trim() || typeof l.percent !== 'number') continue;
+        windows.push({ key: `model_${name.trim().toLowerCase()}`, label: `Woche, ${name.trim()}`, percent: Math.max(0, Math.min(100, l.percent)), resetsAt: toMs(l.resets_at) });
+      }
+      const changed = JSON.stringify(scoped[k]?.windows ?? []) !== JSON.stringify(windows);
+      scoped[k] = { at: Date.now(), windows };
+      if (!changed) return;
+      try {
+        fs.writeFileSync(SCOPED_FILE, JSON.stringify(scoped, null, 2));
+      } catch {}
+      onChange();
+    })
+    .catch(() => {});
+}
+
 export function usageViews(): UsageView[] {
-  return Object.values(store);
+  // The status line's windows plus the per-model ones (theirs win if it ever sends them itself).
+  return Object.values(store).map((v) => {
+    const extra = (scoped[accountKey(v.account)]?.windows ?? []).filter((w) => !v.windows.some((x) => x.key === w.key));
+    return extra.length ? { ...v, windows: [...v.windows, ...extra] } : v;
+  });
 }

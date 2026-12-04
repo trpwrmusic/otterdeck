@@ -16,7 +16,7 @@ Linux (läuft als systemd-Benutzerdienst, ohne root):
 curl -fsSL https://raw.githubusercontent.com/trpwrmusic/otterdeck/master/install.sh | bash
 ```
 
-Der Installer bringt ein eigenes Node.js mit und legt alles in einen Ordner (`%LOCALAPPDATA%\Programs\Otterdeck` bzw. `~/.local/lib/otterdeck`): `node`, `versions\<version>` und `current` (die Version, die startet). Unter Windows kommen ein Startmenü-Eintrag und der Befehl `otter` dazu. Nochmal ausführen aktualisiert. Beim ersten Start führt eine Einrichtung durch Rolle, Claude Code und Zugriff von anderen Geräten.
+Der Installer bringt ein eigenes Node.js mit und legt alles in einen Ordner (`%LOCALAPPDATA%\Programs\Otterdeck` bzw. `~/.local/lib/otterdeck`): `node`, `versions\<version>` und `current` (die Version, die startet). Unter Windows kommen ein Startmenü-Eintrag und der Befehl `otter` dazu. Nochmal ausführen aktualisiert. Beim ersten Start führt eine Einrichtung durch Rolle, Claude Code, deine bisherigen Chats (Claude schlägt Projekte nach Ordner und Thema vor, angelegt wird erst nach deiner Zustimmung), die Ansicht von Code-Änderungen und Zugriff von anderen Geräten.
 
 Optionen als Umgebungsvariablen vor dem Aufruf: `OTTER_VERSION`, `OTTER_INSTALL_DIR`, `OTTER_BUNDLE` (lokales Paket), unter Linux `OTTER_ROLE=server|desktop` (Standard: Server, wenn kein Desktop läuft).
 
@@ -25,19 +25,58 @@ Optionen als Umgebungsvariablen vor dem Aufruf: `OTTER_VERSION`, `OTTER_INSTALL_
 - **Startmenü:** „Otterdeck“
 - **Terminal:** `otter` öffnet, `otter stop` beendet alles, `otter status`, `otter restart`, `otter background` (nur der Server, ohne Fenster)
 
-Der Server läuft unsichtbar im Hintergrund auf `http://127.0.0.1:4747`, das Fenster ist ein Edge-App-Fenster. Fenster schließen beendet keine Sitzung; erst `otter stop` beendet alles. Beim nächsten Start setzen die Claude-Tabs ihr Gespräch fort.
+Der Server läuft unsichtbar im Hintergrund auf `http://127.0.0.1:4747`, das Fenster ist ein App-Fenster deines Standardbrowsers, wenn er das kann (Chrome, Edge, Brave, Vivaldi, Chromium), sonst von Edge. Unter Windows bekommt der Startmenü-Eintrag dabei die App-Kennung dieses Fensters (`bin/shortcut-appid.ps1`, z. B. `Chrome.127.0.0.1_/`): So zeigt die Taskleiste das Otterdeck-Symbol, und Anheften heftet Otterdeck an statt den Browser. Die Symbole (`assets/otterdeck.ico` von 16 bis 256 px, `web/public/icon-*.png`) rendert `assets/build-icons.mjs` aus `web/public/icon.svg`, jede Größe für sich. Fenster schließen beendet keine Sitzung; erst `otter stop` beendet alles. Beim nächsten Start setzen die Claude-Tabs ihr Gespräch fort.
 
 ## Einstellungen
 
 In der Seitenleiste unter **Einstellungen**, gespeichert in `<Datenordner>/settings.json` (`%APPDATA%\Otterdeck` bzw. `~/.local/share/otterdeck`):
 
 - **Rolle:** Arbeitsplatz (mit Fenster) oder Server (ohne Fenster, über Tailscale geöffnet, Claude meldet sich mit einem langlebigen Token an)
-- **Andere Geräte:** Zugang über `tailscale serve`, nur im eigenen Tailnet und nur für das eigene Tailscale-Konto
+- **Andere Geräte:** Zugang über `tailscale serve`, nur im eigenen Tailnet und nur für das eigene Tailscale-Konto. Fehlt Tailscale beim Start, sucht Otterdeck alle 30 Sekunden danach; nach der Installation geht es ohne Neustart weiter. Unter Linux braucht die Freigabe einmal `sudo tailscale set --operator=$USER`, die Handy-Karte sagt das beim Einschalten
 - **Claude Code:** Programm, zusätzliche Startargumente, gemeinsames Gedächtnis aller Projekte
 - **Updates:** Version, nach Updates suchen, mit einem Klick aktualisieren
-- **Erweitert:** Shell, Antigravity, Tailscale-Socket und -Proxy (Userspace), NOLA, Datenordner
+- **Erweitert:** Shell, Antigravity, Tailscale-Socket und -Proxy (Userspace), Datenordner
 
-Umgebungsvariablen gehen weiter vor (`OTTER_SERVER`, `OTTER_PORT`, `OTTER_SERVE_PORT`, `OTTER_TAILSCALE`, `OTTER_TAILSCALE_SOCKET`, `OTTER_TAILNET_PROXY`, `OTTER_CLAUDE`, `OTTER_CLAUDE_ARGS`, `OTTER_SHELL`, `OTTER_AGY`, `OTTER_TASK_DIR`, `OTTER_NOLA_*`, `OTTER_NO_WINDOW`); die Einstellungsseite zeigt solche Felder als festgelegt. Was erst nach einem Neustart gilt, sagt die Seite selbst.
+Umgebungsvariablen gehen weiter vor (`OTTER_SERVER`, `OTTER_PORT`, `OTTER_SERVE_PORT`, `OTTER_TAILSCALE`, `OTTER_TAILSCALE_SOCKET`, `OTTER_TAILNET_PROXY`, `OTTER_CLAUDE`, `OTTER_CLAUDE_ARGS`, `OTTER_SHELL`, `OTTER_AGY`, `OTTER_TASK_DIR`, `OTTER_NO_WINDOW`); die Einstellungsseite zeigt solche Felder als festgelegt. Was erst nach einem Neustart gilt, sagt die Seite selbst.
+
+## Plugins
+
+Plugins sind kleine Web-Apps, die in der Seitenleiste neben „Chats“ und „Einstellungen“ erscheinen. Jedes liegt in einem eigenen Ordner unter `<Datenordner>/plugins/<id>/` (eine Verknüpfung auf einen Ordner woanders geht auch, etwa `mklink /J`). Otterdeck erkennt neue und geänderte Plugins von selbst, ohne Neustart.
+
+```
+plugins/mein-plugin/
+  plugin.json   { "name": "Mein Plugin", "icon": "graduation-cap", "description": "…", "version": "1.0.0" }
+  index.html    die Seite, lädt <script src="/plugin-sdk.js"></script>
+  panel.html    optional: Reiter im Seitenbereich jedes Projekts
+  server.mjs    optional: export default { async handle(req, ctx) { … } }
+```
+
+Zwei optionale Einträge in `plugin.json` hängen ein Plugin tiefer in Otterdeck ein:
+
+- `"panel": { "title": "Aufgaben", "page": "panel.html" }`: ein eigener Reiter im Seitenbereich jedes Projekts, neben „Änderungen“ und „Dateien“. Die Seite bekommt `?project=<id>` und nach einem Suchtreffer `&focus=<…>`.
+- `"search": true`: Treffer in der Suche (Strg+K). Otterdeck ruft beim Öffnen der Suche `server.mjs` mit `GET search` auf; die Antwort ist eine Liste von `{ id, title, hint, projectId, focus, url }`. Mit `projectId` öffnet ein Treffer das Projekt mit dem Reiter des Plugins (und `focus`), sonst `url` im Browser.
+
+- `icon` ist ein Name aus [lucide.dev/icons](https://lucide.dev/icons) in Kleinbuchstaben mit Bindestrichen.
+- Die Seite läuft in einem Rahmen unter `/plugins/<id>/` und übernimmt Otterdecks Farben und Schrift als CSS-Variablen (`--text`, `--surface`, `--muted`, `--working`, `--positive` …).
+- `window.otter` aus `/plugin-sdk.js`:
+  - `otter.store.get(key, ersatz)` / `otter.store.set(key, wert)`: JSON-Speicher des Plugins (`<Datenordner>/plugin-data/<id>/`)
+  - `otter.server(pfad, { body, method })`: ruft `server.mjs` auf (`/api/plugins/<id>/x/<pfad>`)
+  - `otter.claude({ projectId, prompt })` oder `otter.claude({ folder, prompt })`: startet Claude in einem Projekt (ein neuer Ordner wird als Projekt hinzugefügt) und zeigt den Tab
+  - `otter.toast(text)`, `otter.api(methode, pfad, body)` für Otterdecks eigene Schnittstelle
+  - im Seitenbereich zusätzlich `otter.project` (ID des Projekts), `otter.focus` (aus dem Suchtreffer) und `await otter.projectInfo()` (`{ id, name, group, path, folder }`)
+- `server.mjs` bekommt `req` (`method`, `path`, `query`, `body`) und `ctx` (`pluginDir`, `dataDir`, `store`, `projects()`) und gibt JSON zurück. `ctx.projects()` liefert Otterdecks Projekte als `{ id, name, group, folder, path }`. Ein Fehler mit `status` (z. B. 409) kommt mit dieser Antwort beim Plugin an. Änderungen an `server.mjs` gelten sofort.
+
+Plugins laufen mit denselben Rechten wie Otterdeck selbst. Installiere nur, was du auch als Programm installieren würdest.
+
+## Apps im Tailnet
+
+Die Seite **Apps** (Seitenleiste, am Handy unten in der Leiste) zeigt die Web-Apps auf deinen Geräten mit einer Live-Vorschau, nach Gerät sortiert. Ein Tipp öffnet die App in Otterdeck, am Computer wahlweise in Desktop- oder Handy-Breite.
+
+- Jedes Otterdeck meldet sein eigenes Gerät (`GET /api/apps/local`): Einträge aus `tailscale serve` (Funnel als „Öffentlich“ markiert), Web-Server, die auf allen Schnittstellen lauschen, und Entwicklungs-Server nur auf diesem Gerät (node, python, php und ähnliche). Programme wie Discord, die nebenbei einen lokalen Server betreiben, bleiben draußen. Otterdeck selbst erscheint nicht.
+- Das Otterdeck, das du gerade ansiehst, fragt die Otterdecks auf deinen anderen Geräten (`https://<gerät>` und `https://<gerät>:4747`). Geräte ohne Otterdeck oder mit einer älteren Fassung tauchen nur mit Apps auf, die du über „App hinzufügen“ einträgst.
+- Namen, angeheftete und ausgeblendete Apps sowie von Hand eingetragene Adressen liegen in `<Datenordner>/apps.json`.
+- „Im Tailnet freigeben“ macht einen lokalen Entwicklungs-Server per `tailscale serve --bg --https=<port>` im Tailnet erreichbar, „Freigabe beenden“ entfernt einen Serve-Eintrag. Beides geht nur auf Geräten mit Otterdeck; Funnel-Einträge und Otterdeck selbst fasst Otterdeck nie an.
+- Vorschau gibt es nur, wenn die Seite sich einbetten lässt und von hier aus erreichbar ist. Eine http-App ist in einem über https geöffneten Otterdeck (Handy) nur über „In neuem Tab öffnen“ zu sehen.
 
 ## Veröffentlichen
 
@@ -90,6 +129,11 @@ Jeder Claude-Tab lässt sich zwischen **Terminal** und **Chat** umschalten (Kopf
 - Die aktuelle Aufgabenliste steht als Karte da.
 - Fragt Claude um Erlaubnis, gibt es „Erlauben“ und „Ablehnen“; für alles andere „Im Terminal antworten“.
 - Nachrichten werden getippt, nicht eingefügt: Eingefügter Text käme bei Claude als fremdes Material an.
+- Lange Chats zeigen zuerst ihr Ende (die letzten 3 MB des Transkripts); beim Hochscrollen kommt der Teil davor dazu, Stück für Stück bis zum Anfang.
+- `/` öffnet die Befehle: zuerst die wichtigsten von Claude Code, dann Skills und eigene Befehle. Befehle, die Claude Code als Dialog zeigt (`/context`, `/model` …), sind mit „Terminal“ markiert und schalten nach dem Senden ins Terminal. Skills tragen eine kurze deutsche Beschreibung und, wo ihre Beschreibung es klar sagt, wann sie genutzt werden; beides schreibt Claude (Haiku) einmal im Hintergrund (`skill-hints.json` im Datenordner).
+- `/btw <Frage>` fragt nebenbei, ohne Claude zu unterbrechen: Eine Kopie des Gesprächs antwortet (`claude -p --resume … --fork-session`, ohne Werkzeuge, nichts wird gespeichert). Die Antwort steht über dem Eingabefeld und gehört nicht zum Gespräch.
+- Spracheingabe (Mikrofon im Eingabefeld, klicken oder gedrückt halten): In einem Claude-Tab am PC hört Claude Code selbst zu (`/voice`). Otterdeck hält dafür die Leertaste im Terminal des Tabs gedrückt (alle 33 ms ein Leerzeichen, wie eine gehaltene Taste), liest die erkannten Wörter live aus Claudes Eingabefeld, nimmt sie danach mit Strg+U wieder heraus und setzt sie ins Textfeld. Vorher schaltet Otterdeck Voice im Konto ein (`voice: {enabled: true, mode: "hold"}` in `settings.json`, Claude Code liest das nach etwa 2 s neu). Auf dem Handy und in Antigravity-Tabs erkennt der Browser die Sprache (Web Speech API; Chrome schickt den Ton an Google, Safari an Apple). Enter übernimmt und sendet, Esc verwirft.
+- Sprache und Mikrofon wählt das kleine Menü links vom Mikrofon. Die Sprache ist Claude Codes Einstellung `language` in allen Konten (sie gilt dort auch für die Antworten) und für den Browser. Claude Code nimmt immer mit dem Standardmikrofon des Rechners auf; die Auswahl macht das gewählte zum Standard (Windows: `bin/audio-input.ps1`, Linux: `pactl`). Im Browser am PC wird das gewählte Mikrofon an die Erkennung übergeben, wo der Browser das kann.
 
 Zum Testen von Rückfragen: Testserver mit `OTTER_CLAUDE_ARGS="--permission-mode default"` starten.
 

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRightLeft, CloudUpload, MessageSquare, MoreHorizontal, Orbit, RotateCcw, FileCode2, FileDiff as FileDiffIcon, GitBranch, PanelRight, Plus, Sparkles, SquareTerminal, X } from 'lucide-react';
-import type { AccountView, RemoteView, ServerView, UsageView, CompareMode, Conversation, ProjectView, TabView } from '../../shared/types';
+import type { AccountView, RemoteView, ServerView, UsageView, CompareMode, Conversation, PluginView, ProjectView, TabView } from '../../shared/types';
 import { api, timeAgo, usePersisted } from './api';
 import { ContextMenu, Dropdown, Kbd, ProjectAvatar, StatusMark } from './bits';
-import { ChangesPanel } from './ChangesPanel';
+import { ChangesPanel, type PanelFocus } from './ChangesPanel';
 import { UsageCard } from './UsageCard';
 import { RemoteCard } from './RemoteCard';
 import { HandoffDialog, ServerCard } from './ServerParts';
@@ -31,11 +31,13 @@ interface Props {
   isRemote?: boolean;
   server?: ServerView | null;
   serverMode?: boolean;
-  nola?: boolean;
   /** Antigravity CLI installed. */
   agy?: boolean;
-  /** A NOLA task to show in the side panel (from the search). */
-  focusTask?: number | null;
+  /** Plugins with a tab in the side panel. */
+  plugins?: PluginView[];
+  /** A plugin's search result to show in its side-panel tab. */
+  panelFocus?: PanelFocus | null;
+  onOpenPluginTab?: (projectId: string, tabId: string | null) => void;
   activeTab: string | null; // null = start page
   onActivate: (tabId: string | null) => void;
   /** Phone: back to the start screen. */
@@ -52,19 +54,19 @@ function tabAttention(t: TabView) {
 const RUNNING = new Set(['starting', 'ready', 'working', 'waiting', 'done']);
 const fileName = (p: string) => p.split('/').pop() ?? p;
 
-export function ProjectPane({ project, tabs, accounts, usage, remote, isRemote, server, serverMode, nola, agy, focusTask, activeTab, onActivate, onHome }: Props) {
+export function ProjectPane({ project, tabs, accounts, usage, remote, isRemote, server, serverMode, agy, plugins, panelFocus, onOpenPluginTab, activeTab, onActivate, onHome }: Props) {
   const [handoffTab, setHandoffTab] = useState<string | null>(null);
   const phone = usePhone();
   /** Phone: the changes panel as a full-screen layer instead of the side column. */
   const [phoneChanges, setPhoneChanges] = useState(false);
-  // A NOLA task picked in the search shows up in the side panel, so the panel has to be open.
+  // A plugin's search result shows up in the side panel, so the panel has to be open.
   useEffect(() => {
-    if (focusTask) {
+    if (panelFocus) {
       setPanelOpen(true);
       if (window.matchMedia(PHONE_QUERY).matches) setPhoneChanges(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusTask]);
+  }, [panelFocus]);
   const [views, setViews] = usePersisted<ViewTab[]>(`otter.views.${project.id}`, []);
   const [comments, setComments] = usePersisted<ReviewComment[]>(`otter.comments.${project.id}`, []);
   const [panelOpen, setPanelOpen] = usePersisted('otter.panel', true);
@@ -186,9 +188,13 @@ export function ProjectPane({ project, tabs, accounts, usage, remote, isRemote, 
       onOpenDiff={(p) => (onOpened?.(), openView('diff', p))}
       onOpenFile={(p) => (onOpened?.(), openView('file', p))}
       activePath={currentView?.path ?? null}
-      nola={nola}
-      focusTask={focusTask}
-      onActivate={(id) => (onOpened?.(), setTimeout(() => onActivate(id), 300))}
+      plugins={plugins}
+      focus={panelFocus}
+      onOpenTab={(projectId, tabId) => {
+        onOpened?.();
+        if (projectId === project.id && tabId) setTimeout(() => onActivate(tabId), 300);
+        else onOpenPluginTab?.(projectId, tabId);
+      }}
       footer={
         <>
           <UsageCard
@@ -255,7 +261,7 @@ export function ProjectPane({ project, tabs, accounts, usage, remote, isRemote, 
                 </div>
               ) : current && currentMode === 'chat' ? (
                 <div className="doc-card chat-pane" key={`chat-${current.id}`}>
-                  <ChatView tab={current} onShowTerminal={() => setViewOf(current.id, 'terminal')} />
+                  <ChatView tab={current} remote={!!isRemote} onShowTerminal={() => setViewOf(current.id, 'terminal')} />
                 </div>
               ) : current ? (
                 <div className="term-card" key={current.id}>
@@ -458,7 +464,7 @@ export function ProjectPane({ project, tabs, accounts, usage, remote, isRemote, 
               </div>
             ) : current && currentMode === 'chat' ? (
               <div className="doc-card chat-pane" key={`chat-${current.id}`}>
-                <ChatView tab={current} onShowTerminal={() => setViewOf(current.id, 'terminal')} />
+                <ChatView tab={current} remote={!!isRemote} onShowTerminal={() => setViewOf(current.id, 'terminal')} />
               </div>
             ) : current ? (
               <div className="term-card" key={current.id}>

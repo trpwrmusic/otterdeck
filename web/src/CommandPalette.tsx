@@ -1,14 +1,18 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { CornerDownLeft, FolderGit2, History, ListTodo, Search } from 'lucide-react';
-import type { AppState, Chat, NolaTask } from '../../shared/types';
+import { CornerDownLeft, FolderGit2, History, Search } from 'lucide-react';
+import type { AppState, Chat, PluginSearchItem, PluginView } from '../../shared/types';
 import { api, attentionOf, timeAgo } from './api';
 import { ProjectAvatar, StatusMark } from './bits';
 import { chatPlace } from './ChatsPage';
 import { fullName } from './Sidebar';
+import { PluginIcon } from './PluginPage';
 
 export interface Command {
   id: string;
-  group: 'Aktionen' | 'Sitzungen' | 'Projekte' | 'Chats' | 'NOLA';
+  /** Aktionen, Sitzungen, Projekte, Chats, or a plugin's name for its results. */
+  group: string;
+  /** Shown only when searched for (past chats, plugin results). */
+  searchOnly?: boolean;
   title: string;
   hint?: string;
   keys?: string;
@@ -42,15 +46,28 @@ interface Props {
   onOpenProject: (id: string) => void;
   onOpenTab: (id: string) => void;
   onOpenChat: (chat: Chat) => void;
-  onOpenNola?: (task: NolaTask & { projectId: string | null }) => void;
+  onOpenPluginResult?: (plugin: PluginView, item: PluginSearchItem) => void;
   onClose: () => void;
 }
 
-export function CommandPalette({ state, actions, onOpenProject, onOpenTab, onOpenChat, onOpenNola, onClose }: Props) {
-  const [nolaTasks, setNolaTasks] = useState<(NolaTask & { projectId: string | null })[]>([]);
+export function CommandPalette({ state, actions, onOpenProject, onOpenTab, onOpenChat, onOpenPluginResult, onClose }: Props) {
+  // Plugins with a search ("search" in plugin.json) answer once when the search opens; it filters itself.
+  const [found, setFound] = useState<{ plugin: PluginView; items: PluginSearchItem[] }[]>([]);
   useEffect(() => {
-    if (state.nola) api.nolaSearch('').then((t) => setNolaTasks(t as any)).catch(() => {});
-  }, [state.nola]);
+    const searching = (state.plugins ?? []).filter((p) => p.search && !p.error);
+    let alive = true;
+    for (const plugin of searching)
+      fetch(`/api/plugins/${plugin.id}/x/search?q=`)
+        .then((r) => (r.ok ? r.json() : []))
+        .then((items) => {
+          if (alive && Array.isArray(items)) setFound((f) => [...f.filter((x) => x.plugin.id !== plugin.id), { plugin, items: items.slice(0, 300) }]);
+        })
+        .catch(() => {});
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [q, setQ] = useState('');
   const [sel, setSel] = useState(0);
   const [chats, setChats] = useState<Chat[]>([]);
@@ -88,27 +105,33 @@ export function CommandPalette({ state, actions, onOpenProject, onOpenTab, onOpe
     const past: Command[] = chats.slice(0, 60).map((c) => ({
       id: `chat:${c.account}:${c.sessionId}`,
       group: 'Chats',
+      searchOnly: true,
       title: c.title,
       hint: `${chatPlace(c, state.projects).label} · ${timeAgo(c.updatedAt)}`,
       icon: <History size={15} />,
       run: () => onOpenChat(c),
     }));
-    const nola: Command[] = nolaTasks.map((t) => ({
-      id: `nola:${t.id}`,
-      group: 'NOLA',
-      title: t.title,
-      hint: [t.boardName, t.column, t.projectId ? project(t.projectId)?.displayName : null].filter(Boolean).join(' · '),
-      icon: <ListTodo size={15} />,
-      run: () => onOpenNola?.(t),
-    }));
-    return [...actions, ...sessions, ...projects, ...past, ...nola];
-  }, [state, actions, chats, nolaTasks, onOpenProject, onOpenTab, onOpenChat, onOpenNola]);
+    const fromPlugins: Command[] = found.flatMap(({ plugin, items }) =>
+      items
+        .filter((it) => it && typeof it.title === 'string')
+        .map((it) => ({
+          id: `plugin:${plugin.id}:${it.id}`,
+          group: plugin.name,
+          searchOnly: true,
+          title: it.title,
+          hint: [it.hint, it.projectId ? project(it.projectId)?.displayName : null].filter(Boolean).join(' · '),
+          icon: <PluginIcon plugin={plugin} size={15} />,
+          run: () => onOpenPluginResult?.(plugin, it),
+        })),
+    );
+    return [...actions, ...sessions, ...projects, ...past, ...fromPlugins];
+  }, [state, actions, chats, found, onOpenProject, onOpenTab, onOpenChat, onOpenPluginResult]);
 
   const shown = useMemo(() => {
     const query = q.trim();
     if (!query) {
-      // Without a query: actions, then what's going on, then projects; past chats only when searched.
-      return commands.filter((c) => c.group !== 'Chats' && c.group !== 'NOLA').slice(0, 40);
+      // Without a query: actions, then what's going on, then projects; past chats and plugin results only when searched.
+      return commands.filter((c) => !c.searchOnly).slice(0, 40);
     }
     const hits = commands
       .map((c) => ({ c, s: Math.max(score(c.title, query), score(c.hint ?? '', query) * 0.6) }))
@@ -142,7 +165,7 @@ export function CommandPalette({ state, actions, onOpenProject, onOpenTab, onOpe
           <input
             autoFocus
             value={q}
-            placeholder={state.nola ? 'Projekt, Sitzung, Chat, NOLA-Aufgabe oder Befehl' : 'Projekt, Sitzung, Chat oder Befehl'}
+            placeholder={found.length ? `Projekt, Sitzung, Chat, ${found.map((f) => f.plugin.name).join(', ')} oder Befehl` : 'Projekt, Sitzung, Chat oder Befehl'}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'ArrowDown') {

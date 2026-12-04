@@ -1,8 +1,13 @@
 import { useEffect, useState } from 'react';
 import type {
+  SlashCommand,
+  AppPref,
+  AppsView,
   AppState,
   Changes,
   Chat,
+  ChatSortPlan,
+  ChatSortProject,
   CompareMode,
   Conversation,
   DirEntry,
@@ -14,12 +19,11 @@ import type {
   FolderListing,
   FolderRoot,
   TabView,
-  NolaTask,
-  NolaTaskDetail,
   ModelChoice,
   Provider,
   Settings,
   SettingsView,
+  VoiceView,
 } from '../../shared/types';
 
 /** Fires "changes" (detail = projectId) when files in a watched project changed. */
@@ -64,13 +68,12 @@ export function pickImage(): Promise<File | null> {
 }
 
 export const api = {
-  nolaProject: (projectId: string, fresh = false) =>
-    call<{ card: NolaTask | null; todos: NolaTask[] }>('GET', `/api/nola/project/${projectId}${fresh ? '?fresh=1' : ''}`),
-  nolaTask: (id: number) => call<NolaTaskDetail>('GET', `/api/nola/task/${id}`),
-  nolaSubtask: (id: number, index: number, checked: boolean) => call<NolaTaskDetail>('POST', `/api/nola/task/${id}/subtask`, { index, checked }),
-  nolaMove: (id: number, to: 'done' | 'doing' | 'open') => call<NolaTaskDetail>('POST', `/api/nola/task/${id}/move`, { to }),
-  nolaClaude: (id: number, projectId: string) => call<{ tabId: string }>('POST', `/api/nola/task/${id}/claude`, { projectId }),
-  nolaSearch: (q: string) => call<NolaTask[]>('GET', `/api/nola/search?q=${encodeURIComponent(q)}`),
+  apps: (fresh = false) => call<AppsView>('GET', `/api/apps${fresh ? '?fresh=1' : ''}`),
+  appPref: (id: string, pref: AppPref) => call('POST', '/api/apps/pref', { id, ...pref }),
+  appAdd: (url: string) => call<{ id: string }>('POST', '/api/apps/manual', { url }),
+  appRemove: (id: string) => call('POST', '/api/apps/manual/remove', { id }),
+  appShare: (device: string, port: number) => call('POST', '/api/apps/share', { device, port }),
+  appUnshare: (device: string, id: string) => call('POST', '/api/apps/unshare', { device, id }),
   setServer: (url: string) => call('POST', '/api/server', { url }),
   connectServer: (projectId: string) => call<{ tabId: string }>('POST', '/api/server/connect', { projectId }),
   handOff: (tabId: string, prompt: string) => call('POST', `/api/tabs/${tabId}/handoff`, { prompt }),
@@ -96,6 +99,10 @@ export const api = {
   conversations: (id: string) => call<Conversation[]>('GET', `/api/projects/${id}/conversations`),
   suggestions: () => call<Suggestion[]>('GET', '/api/suggestions'),
   chats: () => call<Chat[]>('GET', '/api/chats'),
+  /** Claude suggests projects for the recent chats (takes up to a few minutes). */
+  sortChats: () => call<ChatSortPlan>('POST', '/api/chats/sort'),
+  applyChatSort: (parent: string, projects: ChatSortProject[]) =>
+    call<{ projects: number; copied: number; errors: string[] }>('POST', '/api/chats/sort/apply', { parent, projects }),
   attachChat: (chat: Chat, projectId: string, open = false) =>
     call<{ copied: boolean; tabId: string | null }>('POST', '/api/chats/attach', {
       account: chat.account,
@@ -114,8 +121,11 @@ export const api = {
   models: () => call<Record<Provider, ModelChoice[]>>('GET', '/api/models'),
   setModel: (id: string, model: string) => call('POST', `/api/tabs/${id}/model`, { model }),
   sendToTab: (id: string, text: string, lead?: string) => call('POST', `/api/tabs/${id}/send`, { text, lead }),
-  commands: (projectId: string, tabId: string) =>
-    call<{ name: string; description: string; source: string }[]>('GET', `/api/projects/${projectId}/commands?tab=${tabId}`),
+  commands: (projectId: string, tabId: string) => call<SlashCommand[]>('GET', `/api/projects/${projectId}/commands?tab=${tabId}`),
+  btw: (tabId: string, question: string) => call<{ answer: string }>('POST', `/api/tabs/${tabId}/btw`, { question }),
+  voice: () => call<VoiceView>('GET', '/api/voice'),
+  setVoiceLanguage: (language: string) => call<VoiceView>('POST', '/api/voice/language', { language }),
+  setVoiceDevice: (id: string) => call<VoiceView>('POST', '/api/voice/device', { id }),
   typeToTab: (id: string, text: string) => call('POST', `/api/tabs/${id}/type`, { text }),
   uploadUrl: (path: string) => '/api/uploads/file?path=' + encodeURIComponent(path),
   /** A local picture Claude shows (server allows only images in projects, uploads and temp). */

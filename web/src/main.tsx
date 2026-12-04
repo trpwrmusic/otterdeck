@@ -6,6 +6,7 @@ import './pages.css';
 import './chat/chat.css';
 import './nightshift.css';
 import './addproject.css';
+import './apps.css';
 import './responsive.css';
 import './mobile.css';
 

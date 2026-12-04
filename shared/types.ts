@@ -118,28 +118,6 @@ export interface ProjectView {
   icon: string | null;
 }
 
-/** A task in NOLA (Samu's Kanban app). */
-export interface NolaTask {
-  id: number;
-  title: string;
-  boardId: number;
-  boardName: string;
-  column: string;
-  done: boolean;
-  due: string | null;
-  overdue: boolean;
-  tags: string[];
-  subtasksDone: number;
-  subtasksTotal: number;
-  url: string | null;
-}
-
-export interface NolaTaskDetail extends NolaTask {
-  description: string;
-  subtasks: { index: number; text: string; checked: boolean }[];
-  comments: { author: string; body: string; at: string | null }[];
-}
-
 /** A task handed from the laptop to the server, as the laptop sees it. */
 export interface HandoffView {
   id: string;
@@ -232,8 +210,6 @@ export interface AppState {
   server: ServerView | null;
   /** This Otterdeck is itself a server (Linux, OTTER_SERVER=1). */
   serverMode: boolean;
-  /** NOLA can be reached (laptop with the nola.ps1 helper). */
-  nola: boolean;
   /** The Antigravity CLI (agy) is installed: tabs with Google's agent next to Claude. */
   agy: boolean;
   /** Server mode: where the laptop's Otterdeck is (it tells the server), for "Zum Laptop". */
@@ -251,8 +227,40 @@ export interface AppState {
   update: { available: boolean; pending: boolean };
   /** The first-start setup still has to be shown. */
   setup: boolean;
+  /** File changes in a chat start unfolded (setting). */
+  editsOpen: boolean;
   /** A newer release: found (latest) or downloaded and waiting for the restart (ready). */
   release: { latest: string | null; ready: string | null } | null;
+  /** Installed plugins (<data>/plugins), shown in the sidebar. */
+  plugins: PluginView[];
+}
+
+export interface PluginView {
+  id: string;
+  name: string;
+  /** A lucide icon name in kebab case, e.g. graduation-cap. */
+  icon: string;
+  description: string;
+  version: string;
+  /** Why the plugin cannot be opened (missing or broken plugin.json, no index.html). */
+  error: string | null;
+  hasServer: boolean;
+  /** A tab in each project's side panel: its title and page (gets ?project=<id>&focus=<…>). */
+  panel: { title: string; page: string } | null;
+  /** Adds results to the search: server.mjs answers GET search (see PluginSearchItem). */
+  search: boolean;
+}
+
+/** One search result of a plugin (its server.mjs, GET search?q=…). */
+export interface PluginSearchItem {
+  id: string;
+  title: string;
+  hint?: string;
+  /** Opens this project with the plugin's panel; focus goes to the panel page as ?focus=. */
+  projectId?: string | null;
+  focus?: string;
+  /** Without a project: opened in the browser. */
+  url?: string | null;
 }
 
 export interface Suggestion {
@@ -319,6 +327,27 @@ export interface Chat {
   cwd: string | null;
   /** Otterdeck project with that folder, if any. */
   projectId: string | null;
+}
+
+/** One project Claude suggests when it sorts your recent chats (setup, settings). */
+export interface ChatSortProject {
+  name: string;
+  /** Group for related projects, e.g. app and website of one customer. */
+  group: string | null;
+  /** Existing folder; null = a new folder named like the project inside the plan's parent. */
+  folder: string | null;
+  /** Already an Otterdeck project. */
+  projectId: string | null;
+  /** All its chats; those from another folder are copied into the project. */
+  chats: Chat[];
+}
+
+export interface ChatSortPlan {
+  projects: ChatSortProject[];
+  /** Where new folders go. */
+  parent: string;
+  /** How many chats Claude looked at. */
+  looked: number;
 }
 
 // ---------- changes panel ----------
@@ -427,8 +456,51 @@ export type ChatItem =
   | { id: string; k: 'shell'; cmd: string; out: string | null; err: string; at: number };
 
 export type ChatServerMsg =
-  | { t: 'reset'; items: ChatItem[]; truncated: boolean }
-  | { t: 'upsert'; items: ChatItem[] };
+  /** older: cursor for the items before these (a long chat), null when they are all there. */
+  | { t: 'reset'; items: ChatItem[]; older: string | null }
+  | { t: 'upsert'; items: ChatItem[] }
+  /** Answer to ChatClientMsg "older": items to put in front, and the next cursor. */
+  | { t: 'older'; items: ChatItem[]; cursor: string | null; asked: string }
+  | VoiceServerMsg;
+
+/** Something to type after "/" in the chat box. */
+export interface SlashCommand {
+  name: string;
+  description: string;
+  source: 'eingebaut' | 'Skill' | 'Projekt' | 'Eigener Befehl';
+  /** What goes after it, e.g. "<Frage>". */
+  args?: string;
+  /** When it is used (skills, own commands); only where their description says so clearly. */
+  when?: string;
+  /** Claude Code shows its result as a dialog in the terminal, not in the chat. */
+  terminal?: boolean;
+}
+
+/** Messages from the chat view on /ws/chat */
+export type ChatClientMsg = { t: 'older'; cursor: string } | { t: 'voice'; action: 'start' | 'stop' | 'cancel' };
+
+/** Claude Code's dictation in a tab (on this computer), as the chat window sees it. */
+export type VoiceServerMsg =
+  | { t: 'voice'; state: 'starting' | 'idle' }
+  /** text: what Claude Code has understood so far; level: its meter, 0 to 7 (-1: none shown). */
+  | { t: 'voice'; state: 'listening'; text: string; level: number }
+  | { t: 'voice'; state: 'transcribing'; text: string }
+  | { t: 'voice'; state: 'done'; text: string }
+  | { t: 'voice'; state: 'error'; error: string };
+
+export interface VoiceDevice {
+  id: string;
+  name: string;
+  isDefault: boolean;
+}
+
+export interface VoiceView {
+  /** Dictation language (Claude Code's codes: de, en, …). */
+  language: string;
+  languages: { code: string; label: string }[];
+  /** Microphones of the computer Otterdeck runs on (only for a window on that computer; null otherwise or unknown). */
+  devices: VoiceDevice[] | null;
+}
 
 /** Messages on /ws/events */
 export type EventMsg = { t: 'state'; state: AppState } | { t: 'changes'; projectId: string } | { t: 'toast'; text: string };
@@ -467,12 +539,10 @@ export interface Settings {
   /** Every project's Claude memory is linked to the one of the home folder. */
   sharedMemory: boolean;
   taskDir: string;
-  nolaEnabled: boolean;
-  nolaHelper: string;
-  nolaProjectsBoard: number;
-  nolaTodoBoards: string;
   /** Look for a new release now and then. */
   updateCheck: boolean;
+  /** File changes in a chat start unfolded. */
+  editsOpen: boolean;
 }
 export type SettingsKey = keyof Settings;
 
@@ -497,8 +567,77 @@ export interface SettingsView {
   /** Saved, but only active after a restart. */
   restart: SettingsKey[];
   /** What "automatic" found, to show next to empty fields. */
-  found: { claude: string | null; claudeVersion: string | null; shell: string; tailscale: string | null; agy: string | null; nolaHelper: string; taskDir: string };
+  found: { claude: string | null; claudeVersion: string | null; shell: string; tailscale: string | null; agy: string | null; taskDir: string };
   platform: string;
   dataDir: string;
   update: UpdateView;
+}
+
+// ---------- apps in the tailnet (server/apps.ts) ----------
+
+/** A web app running on one of your devices: a `tailscale serve` entry, an open port or one you added. */
+export interface AppEntry {
+  /** Stable id: derived from the URL. */
+  id: string;
+  /** Where it opens, e.g. https://homeserver.tail….ts.net:8790/ */
+  url: string;
+  /** The device it runs on (tailnet host name, e.g. homeserver). */
+  device: string;
+  port: number | null;
+  /** serve: published with `tailscale serve`; port: listens on all interfaces; local: only on that device; manual: added by you. */
+  source: 'serve' | 'port' | 'local' | 'manual';
+  /** Where serve forwards to, e.g. http://127.0.0.1:8791. */
+  target: string | null;
+  /** The page's <title> (or the name you gave it, see AppPref). */
+  title: string | null;
+  /** Absolute URL of its icon, if the page names one. */
+  icon: string | null;
+  /** Reachable from the internet through Tailscale Funnel. */
+  funnel: boolean;
+  /** Answered the last check; null = not checked yet. */
+  reachable: boolean | null;
+  status: number | null;
+  /** May be shown inside Otterdeck (no X-Frame-Options / frame-ancestors against it). */
+  framable: boolean;
+  /** The program behind it (node, python …) and the folder it runs from, when known. */
+  process: string | null;
+  folder: string | null;
+  /** The Otterdeck project that folder belongs to (on this device). */
+  projectId: string | null;
+  firstSeen: number;
+  lastSeen: number;
+}
+
+export interface AppPref {
+  name?: string;
+  hidden?: boolean;
+  pinned?: boolean;
+}
+
+export interface AppsDevice {
+  /** Tailnet host name. */
+  name: string;
+  /** e.g. homeserver.tail….ts.net */
+  host: string;
+  os: string;
+  self: boolean;
+  online: boolean;
+  /** Its Otterdeck: answers with apps (yes), too old for apps (old), none found (no). */
+  otterdeck: 'yes' | 'old' | 'no';
+  url: string | null;
+}
+
+export interface AppsView {
+  apps: AppEntry[];
+  devices: AppsDevice[];
+  prefs: Record<string, AppPref>;
+  scannedAt: number;
+}
+
+/** What one Otterdeck reports about its own device (GET /api/apps/local). */
+export interface AppsLocal {
+  device: string;
+  host: string | null;
+  os: string;
+  apps: AppEntry[];
 }

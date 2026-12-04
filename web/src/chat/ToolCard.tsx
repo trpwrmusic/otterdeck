@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { createContext, useContext, useState } from 'react';
 import {
   Bot,
   ChevronRight,
@@ -61,11 +61,14 @@ function Diff({ before, after, path }: { before: string; after: string; path: st
   );
 }
 
+/** Whether file changes start unfolded (setting "Code-Änderungen", provided by App). */
+export const EditsOpen = createContext(true);
+
 /** A file change, shown as a diff right in the conversation. */
 export function EditCard({ tool }: { tool: Tool }) {
   const path = str(tool.input.file_path) || str(tool.input.notebook_path);
   const Icon = iconFor(tool.name);
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(useContext(EditsOpen));
   let body: React.ReactNode = null;
   if (tool.name === 'Write') {
     const content = str(tool.input.content).replace(/\r?\n$/, '');

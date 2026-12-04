@@ -1,11 +1,14 @@
 import { useRef, useState, type DragEvent, type MouseEvent } from 'react';
-import { ArrowUpCircle, ArrowUpRight, BellRing, ChevronRight, Laptop, MessageCircle, MessagesSquare, Server, Settings, Pin, Plus, RefreshCw, Search } from 'lucide-react';
+import { AppWindow, ArrowUpCircle, ArrowUpRight, BellRing, ChevronRight, Laptop, MessageCircle, MessagesSquare, Server, Settings, Pin, Plus, RefreshCw, Search, X } from 'lucide-react';
 import type { AppState, Chat, ProjectView, TabView } from '../../shared/types';
+
+export type View = 'project' | 'add' | 'chats' | 'apps' | 'settings' | `plugin:${string}`;
 import { api, attentionOf, pickImage, usePersisted } from './api';
 import { LaptopSection, ServerTasks } from './ServerParts';
 import { ContextMenu, ProjectAvatar, StatusMark, type MenuItem } from './bits';
 import { CHAT_MIME } from './ChatsPage';
 import { Glide } from './Glide';
+import { PluginIcon } from './PluginPage';
 
 const HOUR = 3600_000;
 /** Dragging a project row onto another row or a group puts them together. */
@@ -104,9 +107,11 @@ interface Props {
   state: AppState;
   selectedId: string | null;
   onSelect: (id: string) => void;
-  view: 'project' | 'add' | 'chats' | 'settings';
+  view: View;
+  onPlugin: (id: string) => void;
   onAdd: () => void;
   onChats: () => void;
+  onApps: () => void;
   onSettings: () => void;
   /** A chat card is being dragged; project rows become drop targets. */
   dragging: boolean;
@@ -129,6 +134,8 @@ export function Sidebar(props: Props) {
   const done = state.tabs.filter((t) => t.status === 'done' && t.unseen).length;
   const adding = view !== 'project';
   const [showOlder, setShowOlder] = usePersisted('otter.showOlder', false);
+  /** The notifications card was used or closed once: it doesn't come back (the browser may still say "default"). */
+  const [notifyAsked, setNotifyAsked] = usePersisted('otter.notifyAsked', false);
   const [closedGroups, setClosedGroups] = usePersisted<Record<string, boolean>>('otter.closedGroups', {});
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   /** What is being renamed inline: a project (its id) or a group ("group:<name>"), or a new group for a project. */
@@ -421,6 +428,9 @@ export function Sidebar(props: Props) {
         <button className={`nav-item${view === 'chats' ? ' on' : ''}`} onClick={onChats}>
           <MessagesSquare size={16} /> Chats
         </button>
+        <button className={`nav-item${view === 'apps' ? ' on' : ''}`} onClick={props.onApps} title="Web-Apps auf deinen Geräten im Tailnet">
+          <AppWindow size={16} /> Apps
+        </button>
         <button
           className={`nav-item${freeProject && selectedId === freeProject.id && view === 'project' ? ' on' : ''}`}
           onClick={() => (freeProject ? onSelect(freeProject.id) : api.freeChats().then(({ id }) => onSelect(id)))}
@@ -435,6 +445,16 @@ export function Sidebar(props: Props) {
             <ArrowUpRight size={13} className="nav-link-go" />
           </a>
         )}
+        {(state.plugins ?? []).map((p) => (
+          <button
+            key={p.id}
+            className={`nav-item${view === `plugin:${p.id}` ? ' on' : ''}${p.error ? ' broken' : ''}`}
+            onClick={() => props.onPlugin(p.id)}
+            title={p.error ?? (p.description || p.name)}
+          >
+            <PluginIcon plugin={p} /> {p.name}
+          </button>
+        ))}
         <button className={`nav-item${view === 'settings' ? ' on' : ''}`} onClick={onSettings}>
           <Settings size={16} /> Einstellungen
         </button>
@@ -460,7 +480,7 @@ export function Sidebar(props: Props) {
         {section('Letzte 7 Tage', sections.week, true)}
         {sections.older.length > 0 && (
           <div className="section">
-            <button className="section-title toggle" onClick={() => setShowOlder(!showOlder)}>
+            <button className="section-title section-toggle" onClick={() => setShowOlder(!showOlder)}>
               <ChevronRight size={13} className={showOlder ? 'rot' : ''} /> Älter
               <span className="count">{sections.older.length}</span>
             </button>
@@ -512,14 +532,26 @@ export function Sidebar(props: Props) {
         </button>
       )}
 
-      {notifyPermission === 'default' && state.projects.length > 0 && (
-        <button className="notify-card" onClick={onEnableNotifications}>
-          <BellRing size={16} />
-          <span>
-            <strong>Benachrichtigungen</strong>
-            <span>Wenn Claude auf dich wartet</span>
-          </span>
-        </button>
+      {notifyPermission === 'default' && !notifyAsked && state.projects.length > 0 && (
+        <div className="notify-card-wrap">
+          <button
+            className="notify-card"
+            onClick={() => {
+              // Closing the browser's question without an answer leaves "default": don't ask again and again.
+              setNotifyAsked(true);
+              onEnableNotifications();
+            }}
+          >
+            <BellRing size={16} />
+            <span>
+              <strong>Benachrichtigungen</strong>
+              <span>Wenn Claude auf dich wartet</span>
+            </span>
+          </button>
+          <button className="notify-card-close" title="Ausblenden" onClick={() => setNotifyAsked(true)}>
+            <X size={13} />
+          </button>
+        </div>
       )}
 
       {peek && !menu && !dragging && !movingProject && <Peek state={state} projectId={peek.id} top={peek.top} />}

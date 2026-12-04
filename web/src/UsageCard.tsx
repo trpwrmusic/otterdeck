@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
+import { Gauge } from 'lucide-react';
 import type { AccountView, UsageView } from '../../shared/types';
+import { usePersisted } from './api';
 
 const norm = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
 
@@ -22,6 +24,7 @@ function ago(ms: number, now: number) {
 /** Plan limits of the account the current Claude tab runs with (bottom of the side panel). */
 export function UsageCard({ account, accounts, usage }: { account: string | null; accounts: AccountView[]; usage: UsageView[] }) {
   const [now, setNow] = useState(Date.now());
+  const [folded, setFolded] = usePersisted('otter.card.usage.folded', false);
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(t);
@@ -32,21 +35,38 @@ export function UsageCard({ account, accounts, usage }: { account: string | null
   const u = dir ? usage.find((x) => norm(x.account) === norm(dir)) : undefined;
   const label = acc?.label ?? 'Standard';
 
+  const pctOf = (w: { percent: number; resetsAt: number | null }) => (w.resetsAt != null && w.resetsAt <= now ? 0 : Math.round(w.percent));
+  // Folded: one number. The 5-hour window when the plan has one, else the week.
+  const main = u?.windows.find((w) => w.key === 'five_hour') ?? u?.windows.find((w) => w.key === 'seven_day') ?? u?.windows[0];
+  const mainPct = main ? pctOf(main) : 0;
+
   return (
-    <section className="usage-card" aria-label="Nutzungslimits">
-      <div className="usage-head">
-        <span className="usage-title">Limits</span>
-        <span className="usage-account" title={acc?.email ?? dir ?? ''}>
-          {label}
+    <section className={`usage-card fold${folded ? ' folded' : ''}`} aria-label="Nutzungslimits">
+      <div className="usage-head" role="button" tabIndex={0} onClick={() => setFolded(!folded)} title={folded ? 'Aufklappen' : 'Einklappen'}>
+        <span className="usage-title">
+          <Gauge size={14} /> Limits
         </span>
+        {folded && main ? (
+          <span className={`usage-mini ${mainPct >= 90 ? 'hot' : mainPct >= 70 ? 'warm' : ''}`} title={`${label}: ${main.label}`}>
+            <span className="usage-mini-label">{main.key === 'five_hour' ? 'Sitzung' : 'Woche'}</span>
+            <span className="usage-mini-bar">
+              <span style={{ width: `${mainPct}%` }} />
+            </span>
+            <span className="usage-pct">{mainPct} %</span>
+          </span>
+        ) : (
+          <span className="usage-account" title={acc?.email ?? dir ?? ''}>
+            {label}
+          </span>
+        )}
       </div>
-      {!u ? (
+      {folded ? null : !u ? (
         <div className="usage-empty">Erscheint, sobald Claude in diesem Konto geantwortet hat.</div>
       ) : (
         <>
           {u.windows.map((w) => {
             const over = w.resetsAt != null && w.resetsAt <= now;
-            const pct = over ? 0 : Math.round(w.percent);
+            const pct = pctOf(w);
             const tone = pct >= 90 ? 'hot' : pct >= 70 ? 'warm' : '';
             return (
               <div key={w.key} className={`usage-row ${tone}`}>

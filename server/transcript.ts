@@ -4,9 +4,24 @@ import path from 'node:path';
 import type { ChatItem, ToolResult } from '../shared/types.ts';
 import { describeTool } from './hooks.ts';
 
-/** Long chats: only the end is read at first (transcripts reach many MB). */
+/** Long chats: only the end is read at first (transcripts reach many MB); older parts on request. */
 const INITIAL_BYTES = 3 * 1024 * 1024;
 const MAX_ITEMS = 400;
+/** One step back into an older part: this many items already read, or this many bytes of the file. */
+const OLDER_ITEMS = 200;
+const OLDER_BYTES = 2 * 1024 * 1024;
+
+/** Reads bytes [from, to) of a file. */
+function readRange(file: string, from: number, to: number): Buffer {
+  const fd = fs.openSync(file, 'r');
+  try {
+    const buf = Buffer.alloc(Math.max(0, to - from));
+    fs.readSync(fd, buf, 0, buf.length, from);
+    return buf;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
 const MAX_TEXT = 40_000;
 const MAX_RESULT = 6_000;
 
@@ -58,9 +73,23 @@ function resultOf(block: any): ToolResult {
   return { text: clip(text, MAX_RESULT), error: !!block.is_error, images, ...(images && typeof block.tool_use_id === 'string' ? { ref: block.tool_use_id } : {}) };
 }
 
+/**
+ * Claude Code wraps pasted parts of a message in <pasted_content id="…"> tags, also parts of a long
+ * message Otterdeck typed (it arrives fast enough to count as a paste). Show just the words.
+ */
+export function unwrapPaste(s: string) {
+  if (!s.includes('<pasted_content')) return s;
+  // Claude Code frames the part as "\n\n<pasted_content id=…>\n" … "\n</pasted_content id=…>\n\n",
+  // even in the middle of a word; taking exactly that frame away gives back the text as written.
+  return s
+    .replace(/(?:\n\n)?<pasted_content id="[^"]*">\n?/g, '')
+    .replace(/\n?<\/pasted_content(?: id="[^"]*")?>(?:\n\n)?/g, '')
+    .replace(/^\n+|\n+$/g, '');
+}
+
 /** What a user entry says, or null when it's tool output / bookkeeping. */
 function userText(content: unknown): { text: string; images: number } | null {
-  if (typeof content === 'string') return { text: content, images: 0 };
+  if (typeof content === 'string') return { text: unwrapPaste(content), images: 0 };
   if (!Array.isArray(content)) return null;
   let text = '';
   let images = 0;
@@ -69,6 +98,7 @@ function userText(content: unknown): { text: string; images: number } | null {
     else if (b.type === 'image') images++;
     else if (b.type === 'tool_result') return null;
   }
+  text = unwrapPaste(text);
   return text || images ? { text, images } : null;
 }
 
@@ -107,7 +137,17 @@ export class TranscriptTail {
   private toolIndex = new Map<string, string>(); // tool_use_id → item id
   private lastShell: string | null = null; // the "!" command waiting for its output
   private queue: { id: string; text: string }[] = []; // messages sent while Claude worked, not yet taken
-  truncated = false;
+  /** Where the part read so far begins in the file (a line start); 0 = from the beginning. */
+  private fileStart = 0;
+  /** Items at the front of `order` the first view left out (very many in the part read). */
+  private hidden = 0;
+  /** Results whose tool call lies in an older part of the file: tool_use_id → result. Shared with older parts. */
+  protected orphans = new Map<string, ToolResult>();
+
+  /** True when the chat view or an export doesn't hold the whole conversation. */
+  get truncated() {
+    return this.fileStart > 0 || this.hidden > 0;
+  }
 
   constructor(readonly file: string) {}
 
@@ -119,19 +159,81 @@ export class TranscriptTail {
     } catch {
       return [];
     }
-    const start = Math.max(0, size - INITIAL_BYTES);
-    this.truncated = start > 0;
+    let start = Math.max(0, size - INITIAL_BYTES);
+    // Begin at a whole line, so an older part can end exactly there.
+    if (start > 0) {
+      const head = readRange(this.file, start, Math.min(size, start + OLDER_BYTES));
+      const nl = head.indexOf(10);
+      start = nl < 0 ? size : start + nl + 1;
+    }
+    this.fileStart = start;
     this.offset = start;
     this.partial = '';
-    this.read(start > 0);
+    this.read(false);
     this.pollAgents(true);
     return this.list();
   }
 
   list() {
-    const ids = this.order.slice(-MAX_ITEMS);
-    if (this.order.length > MAX_ITEMS) this.truncated = true;
-    return ids.map((id) => this.items.get(id)!).filter(Boolean);
+    this.hidden = Math.max(0, this.order.length - MAX_ITEMS);
+    return this.order.slice(this.hidden).map((id) => this.items.get(id)!).filter(Boolean);
+  }
+
+  /** Where the items before the first view begin (for older()), or null when it shows everything. */
+  olderCursor(): string | null {
+    return this.hidden > 0 ? `i:${this.hidden}` : this.fileStart > 0 ? `b:${this.fileStart}` : null;
+  }
+
+  /**
+   * The items before a cursor and the cursor for the ones before those. "i:n" = the first n items
+   * already read; "b:n" = the file before byte n, read on its own (a line start).
+   */
+  older(cursor: string): { items: ChatItem[]; cursor: string | null } {
+    const m = /^([ib]):(\d+)$/.exec(cursor);
+    if (!m) return { items: [], cursor: null };
+    const n = Number(m[2]);
+    if (m[1] === 'i') {
+      const end = Math.min(n, this.order.length);
+      const from = Math.max(0, end - OLDER_ITEMS);
+      const items = this.order.slice(from, end).map((id) => this.items.get(id)!).filter(Boolean);
+      return { items, cursor: from > 0 ? `i:${from}` : this.fileStart > 0 ? `b:${this.fileStart}` : null };
+    }
+    let size: number;
+    try {
+      size = fs.statSync(this.file).size;
+    } catch {
+      return { items: [], cursor: null };
+    }
+    const end = Math.min(n, size);
+    // Back to a line start; a single line can be longer than one step (a pasted image, a huge result).
+    let from = end;
+    let buf: Buffer = Buffer.alloc(0);
+    while (from > 0) {
+      from = Math.max(0, from - OLDER_BYTES);
+      buf = readRange(this.file, from, end);
+      if (from === 0) break;
+      const nl = buf.indexOf(10);
+      if (nl >= 0 && nl < buf.length - 1) {
+        buf = buf.subarray(nl + 1);
+        from += nl + 1;
+        break;
+      }
+    }
+    const part = new (this.constructor as new (file: string) => TranscriptTail)(this.file);
+    part.orphans = this.orphans; // results read in newer parts complete its calls; its own go on to older parts
+    for (const line of buf.toString('utf8').split('\n')) {
+      if (!line.startsWith('{')) continue;
+      let j: any;
+      try {
+        j = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      part.entry(j);
+    }
+    part.pollAgents(true);
+    const items = part.order.map((id) => part.items.get(id)!).filter(Boolean);
+    return { items, cursor: from > 0 ? `b:${from}` : null };
   }
 
   /** Reads new lines; returns the items that appeared or changed. */
@@ -342,9 +444,10 @@ export class TranscriptTail {
             name: b.name,
             summary: describeTool(b.name, b.input),
             input: trimInput(b.name, b.input),
-            result: prev ? ((this.items.get(prev) as any)?.result ?? null) : null,
+            result: prev ? ((this.items.get(prev) as any)?.result ?? null) : (this.orphans.get(b.id) ?? null),
             at,
           };
+          this.orphans.delete(b.id);
           this.toolIndex.set(b.id, item.id);
           this.put(item);
           // A subagent already known (read before its call): keep showing its progress.
@@ -367,6 +470,8 @@ export class TranscriptTail {
           const toolId = this.toolIndex.get(b.tool_use_id);
           const tool = toolId ? this.items.get(toolId) : null;
           if (tool && tool.k === 'tool') out.push(this.put({ ...tool, result: resultOf(b) }));
+          // Its call is in a part not read yet (a long chat read from its end).
+          else if (!tool && b.tool_use_id) this.orphans.set(b.tool_use_id, resultOf(b));
         }
         return out;
       }
@@ -400,10 +505,11 @@ export class TranscriptTail {
       if (j.operation === 'enqueue') {
         // Task notifications and other machinery queue up too: keep their place (a dequeue names no
         // text and takes the oldest entry), but show only your own words.
-        const mine = !!text.trim() && !/^\s*</.test(text);
+        const words = unwrapPaste(text);
+        const mine = !!words.trim() && !/^\s*</.test(words);
         const id = mine ? 'queue:' + (j.timestamp ?? at) + ':' + this.queue.length : '';
         this.queue.push({ id, text });
-        return mine ? [this.put({ id, k: 'user', text: clip(text, MAX_TEXT), images: 0, at, queued: 'waiting' })] : [];
+        return mine ? [this.put({ id, k: 'user', text: clip(words, MAX_TEXT), images: 0, at, queued: 'waiting' })] : [];
       }
       const idx = text ? this.queue.findIndex((q) => q.text === text) : 0;
       const q = idx >= 0 ? this.queue.splice(idx, 1)[0] : undefined;
@@ -417,7 +523,7 @@ export class TranscriptTail {
     if (j.type === 'attachment' && j.attachment?.type === 'queued_command') {
       const a = j.attachment;
       if (a.commandMode && a.commandMode !== 'prompt') return [];
-      const text = typeof a.prompt === 'string' ? a.prompt : '';
+      const text = typeof a.prompt === 'string' ? unwrapPaste(a.prompt) : '';
       if (!text.trim() || /^\s*</.test(text)) return [];
       const known = [...this.items.values()].some((i) => i.k === 'user' && i.queued && i.text === clip(text, MAX_TEXT));
       if (known) return [];

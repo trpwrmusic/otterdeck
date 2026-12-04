@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Smartphone } from 'lucide-react';
+import { QrCode, Smartphone } from 'lucide-react';
 import qrcode from 'qrcode-generator';
 import type { RemoteView } from '../../shared/types';
 import { api, usePersisted } from './api';
@@ -93,6 +93,21 @@ export function RemoteCard({ remote, isRemote }: { remote: RemoteView; isRemote:
           <Smartphone size={14} /> Handy
         </span>
         <span className={`usage-account${remote.enabled ? ' on' : ''}`}>{remote.enabled ? (remote.url ?? '').replace('https://', '') : 'aus'}</span>
+        {remote.enabled && remote.url && !isRemote && (
+          // The QR code in one click, also while the card is folded.
+          <button
+            className={`remote-qr-btn${!folded && showQr ? ' on' : ''}`}
+            title={!folded && showQr ? 'QR-Code ausblenden' : 'QR-Code fürs Handy'}
+            onClick={(e) => {
+              e.stopPropagation();
+              const show = folded || !showQr;
+              setShowQr(show);
+              if (show) setUnfolded(true);
+            }}
+          >
+            <QrCode size={14} />
+          </button>
+        )}
       </div>
       {!folded && body}
       {(error || remote.error) && <div className="remote-error">{error ?? remote.error}</div>}

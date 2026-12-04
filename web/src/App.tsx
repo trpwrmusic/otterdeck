@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Menu, X } from 'lucide-react';
 import type { AppState, Chat, TabView } from '../../shared/types';
 import { api, useAppState, usePersisted } from './api';
@@ -13,6 +13,11 @@ import { fullName, Sidebar, sidebarOrder } from './Sidebar';
 import { shortcutFor } from './shortcuts';
 import { TabBar, usePhone, useVisualViewport, type PhoneSection } from './mobile';
 import { MobileHome } from './MobileHome';
+import { PluginPage } from './PluginPage';
+import type { PanelFocus } from './ChangesPanel';
+import { AppsPage } from './AppsPage';
+import { EditsOpen } from './chat/ToolCard';
+import type { View } from './Sidebar';
 
 const notifySupported = typeof Notification !== 'undefined';
 
@@ -21,7 +26,7 @@ export function App() {
   const [selected, setSelected] = usePersisted<string | null>('otter.project', null);
   /** Per project: which tab is in front (null = start page). */
   const [activeTabs, setActiveTabs] = usePersisted<Record<string, string | null>>('otter.tabs', {});
-  const [view, setView] = useState<'project' | 'add' | 'chats' | 'settings'>('project');
+  const [view, setView] = usePersisted<View>('otter.view', 'project');
   const adding = view !== 'project';
   const setAdding = (on: boolean) => setView(on ? 'add' : 'project');
   const [dragging, setDragging] = useState(false);
@@ -89,8 +94,8 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
   const [palette, setPalette] = useState(false);
-  /** NOLA task to unfold in the side panel (picked in the search). */
-  const [focusTask, setFocusTask] = useState<number | null>(null);
+  /** A plugin's search result to show in its side-panel tab. */
+  const [panelFocus, setPanelFocus] = useState<PanelFocus | null>(null);
   const selectProject = useCallback(
     (id: string) => {
       setView('project');
@@ -152,6 +157,16 @@ export function App() {
     (projectId: string, tabId: string | null) => setActiveTabs((m) => ({ ...m, [projectId]: tabId })),
     [setActiveTabs],
   );
+  /** A plugin started a session: go there. The tab may reach the state a moment later. */
+  const openPluginTab = useCallback(
+    (projectId: string, tabId: string | null) => {
+      selectProject(projectId);
+      if (tabId) setTimeout(() => activate(projectId, tabId), 300);
+    },
+    [selectProject, activate],
+  );
+  const showPluginToast = useCallback((text: string, sub?: string) => setToast({ text, sub }), []);
+  const panelPlugins = useMemo(() => (state?.plugins ?? []).filter((p) => p.panel && !p.error), [state?.plugins]);
 
   // Select something sensible once the state arrives. A project that was just added may come a
   // moment after the "added" answer; keep it selected for a few seconds instead of jumping away.
@@ -322,8 +337,10 @@ export function App() {
       } });
     list.push(
       { id: 'a:chats', group: 'Aktionen', title: 'Alle Chats durchsuchen', run: () => setView('chats') },
+      { id: 'a:apps', group: 'Aktionen', title: 'Apps im Tailnet', run: () => setView('apps') },
       { id: 'a:add', group: 'Aktionen', title: 'Projekt hinzufügen', run: () => setView('add') },
       { id: 'a:settings', group: 'Aktionen', title: 'Einstellungen', run: () => setView('settings') },
+      ...(state!.plugins ?? []).map((p) => ({ id: `plugin:${p.id}`, group: 'Aktionen' as const, title: p.name, run: () => setView(`plugin:${p.id}`) })),
     );
     if (state!.update.available) list.push({ id: 'a:restart', group: 'Aktionen', title: 'Otterdeck neu starten (neue Version)', run: () => api.restart() });
     return list;
@@ -340,7 +357,7 @@ export function App() {
 
   // Phone: start screen, chats and settings carry the tab bar; inside a project the chat box takes the edge.
   const onHome = phone && view === 'project' && (phoneHome || !project);
-  const section: PhoneSection | null = view === 'chats' ? 'chats' : view === 'settings' ? 'settings' : view === 'add' || onHome ? 'home' : null;
+  const section: PhoneSection | null = view === 'chats' ? 'chats' : view === 'apps' ? 'apps' : view === 'settings' ? 'settings' : view === 'add' || onHome ? 'home' : null;
   const goSection = (s: PhoneSection) => {
     if (s === 'home') {
       setView('project');
@@ -349,6 +366,7 @@ export function App() {
   };
 
   return (
+    <EditsOpen.Provider value={state.editsOpen !== false}>
     <div className={`app${navOpen ? ' nav-open' : ''}${phone ? ' phone' : ''}${phone && section ? ' with-tabbar' : ''}`}>
       {!phone && (
         <button className="icon-btn menu-btn nav-toggle" onClick={() => setNavOpen(!navOpen)} aria-label="Projekte">
@@ -363,7 +381,9 @@ export function App() {
         view={!project && view === 'project' ? 'add' : view}
         onAdd={() => setView('add')}
         onChats={() => setView('chats')}
+        onApps={() => setView('apps')}
         onSettings={() => setView('settings')}
+        onPlugin={(id) => setView(`plugin:${id}`)}
         dragging={dragging}
         onDropChat={dropChat}
         notifyPermission={permission}
@@ -401,6 +421,14 @@ export function App() {
         />
       ) : view === 'settings' ? (
         <SettingsPage state={state} />
+      ) : view === 'apps' ? (
+        <AppsPage state={state} phone={phone} onOpenProject={selectProject} onToast={showPluginToast} />
+      ) : view.startsWith('plugin:') && (state.plugins ?? []).some((p) => `plugin:${p.id}` === view) ? (
+        <PluginPage
+          plugin={(state.plugins ?? []).find((p) => `plugin:${p.id}` === view)!}
+          onOpenTab={openPluginTab}
+          onToast={showPluginToast}
+        />
       ) : view === 'chats' ? (
         <ChatsPage
           projects={state.projects}
@@ -440,9 +468,10 @@ export function App() {
           isRemote={!!state.isRemote}
           server={state.server}
           serverMode={state.serverMode}
-          nola={state.nola}
           agy={state.agy}
-          focusTask={focusTask}
+          plugins={panelPlugins}
+          panelFocus={panelFocus}
+          onOpenPluginTab={openPluginTab}
           activeTab={activeTab}
           onActivate={(id) => activate(project.id, id)}
           onHome={goHome}
@@ -460,11 +489,11 @@ export function App() {
           onOpenChat={(chat) =>
             chat.projectId ? openChat(chat, chat.projectId) : (setView('chats'), setToast({ text: 'Zieh den Chat auf ein Projekt, um ihn dort fortzusetzen.' }))
           }
-          onOpenNola={(t) => {
-            if (t.projectId) {
-              selectProject(t.projectId);
-              setFocusTask(t.id);
-            } else if (t.url) window.open(t.url, '_blank', 'noopener');
+          onOpenPluginResult={(plugin, item) => {
+            if (item.projectId) {
+              selectProject(item.projectId);
+              setPanelFocus({ pluginId: plugin.id, value: item.focus ?? item.id, nonce: Date.now() });
+            } else if (item.url) window.open(item.url, '_blank', 'noopener');
           }}
           onClose={() => setPalette(false)}
         />
@@ -494,6 +523,7 @@ export function App() {
       )}
       <Connecting connected={connected} phone={phone} serverMode={state.serverMode} otherUrl={otherUrl} />
     </div>
+    </EditsOpen.Provider>
   );
 }
 

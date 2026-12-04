@@ -597,10 +597,288 @@
   flex: 1;
 }
 @media (max-width: 640px) {
+  /* Five steps don't fit side by side: only the current one keeps its name. */
+  .setup-steps {
+    gap: 4px;
+  }
+  .setup-step:not(.on) {
+    font-size: 0;
+    gap: 0;
+    padding: 0 5px;
+  }
+}
+@media (max-width: 640px) {
   .setup-choices {
     grid-template-columns: 1fr;
   }
   .set-row {
     flex-wrap: wrap;
   }
+}
+
+/* ---------- plugins ---------- */
+.plugin-page {
+  position: relative;
+  padding: 0;
+  overflow: hidden;
+}
+.plugin-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: var(--surface);
+  opacity: 0;
+  transition: opacity 0.25s var(--ease);
+}
+.plugin-frame.ready {
+  opacity: 1;
+}
+.plugin-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 13px;
+  pointer-events: none;
+}
+.plugin-reload {
+  position: absolute;
+  bottom: 10px;
+  right: 12px;
+  opacity: 0;
+  transition: opacity 0.2s var(--ease);
+}
+.plugin-frame-wrap {
+  position: relative;
+  height: 100%;
+}
+/* In a project's side panel: the page fills the panel below the switch. */
+.plugin-frame-wrap.panel {
+  flex: 1;
+  min-height: 0;
+  margin: 0 -4px;
+}
+.plugin-frame-wrap.panel .plugin-frame {
+  background: transparent;
+}
+.plugin-frame-wrap:hover .plugin-reload {
+  opacity: 0.7;
+}
+.plugin-frame-wrap .plugin-reload:hover {
+  opacity: 1;
+}
+.plugin-broken {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.plugin-broken-card {
+  max-width: 420px;
+  padding: 28px;
+  text-align: center;
+  color: var(--muted);
+}
+.plugin-broken-card h2 {
+  margin: 12px 0 8px;
+  font-size: 16px;
+  color: var(--text);
+}
+.plugin-broken-card .faint {
+  color: var(--faint);
+  font-size: 12px;
+}
+.nav-item.broken {
+  color: var(--faint);
+}
+
+/* ---------- Chats ordnen (setup and settings) ---------- */
+.sort-start {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+}
+.sort-note {
+  color: var(--faint);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.sort-wait {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: var(--raised);
+  width: 100%;
+}
+.sort-wait div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sort-wait span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.sort-done {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+}
+.sort-done .setup-ok {
+  margin: 0 0 6px;
+  align-self: stretch;
+}
+.sort-done .set-error {
+  white-space: pre-line;
+}
+.sort-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+}
+.sort-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 10px;
+  max-height: 46vh;
+  overflow-y: auto;
+  padding: 2px;
+}
+.sort-card {
+  display: flex;
+  gap: 11px;
+  padding: 13px 14px;
+  border-radius: 14px;
+  background: var(--raised);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
+  transition: opacity 0.15s;
+  min-width: 0;
+}
+.sort-card.off {
+  opacity: 0.45;
+}
+.sort-check {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  border-radius: 6px;
+  border: 1.5px solid var(--control);
+  color: var(--on-primary);
+}
+.sort-check.on {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+.sort-body {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.sort-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.sort-name {
+  font-weight: 600;
+  font-size: 14px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+input.sort-name {
+  flex: 1;
+  padding: 1px 5px;
+  margin-left: -5px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  font-size: 14px;
+}
+input.sort-name:hover {
+  border-color: var(--control);
+}
+input.sort-name:focus {
+  outline: 0;
+  border-color: var(--accent);
+}
+.sort-tag {
+  font-size: 11px;
+  color: var(--faint);
+  white-space: nowrap;
+}
+.sort-folder {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-family: var(--code-font);
+  font-size: 11.5px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sort-folder svg {
+  flex: none;
+}
+.sort-folder span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sort-chats {
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sort-chats li {
+  font-size: 12.5px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sort-chats li.more {
+  color: var(--faint);
+}
+.sort-parent {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.sort-parent span {
+  white-space: nowrap;
+}
+.sort-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sort-foot .sort-note {
+  flex: 1;
 }

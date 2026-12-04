@@ -52,6 +52,7 @@ import { accountEffort, encodeProjectDir } from './claudeData.ts';
 import { shareMemory } from './memory.ts';
 import { settings } from './settings.ts';
 import { TranscriptTail } from './transcript.ts';
+import { askClaude, baseEnv, useAccount } from './claudeOnce.ts';
 import { answerFolderTrust, folderTrustYes, parseLogin, parseMode, parsePrompt, parseSetup, promptSummary, readStepCursor, readSuggestion } from './prompt.ts';
 import { data, newId, save, type ProjectRecord, type TabRecord } from './store.ts';
 
@@ -61,7 +62,6 @@ const { SerializeAddon } = serialize as unknown as typeof import('@xterm/addon-s
 /** Fires "change" whenever something the UI shows has changed. */
 export const events = new EventEmitter();
 const changed = () => events.emit('change');
-
 /**
  * Added to every Claude session in Otterdeck: mails go into a ```mail block, which the chat view
  * shows as a card with copy buttons (copying from the terminal would carry its indentation along).
@@ -74,24 +74,10 @@ const CHAT_NOTE = [
   'Bilder kannst du im Chat zeigen: als Markdown-Bild mit absolutem lokalem Pfad, z. B. ![Beschreibung](C:/Pfad/zum/bild.png) (Bild im Projektordner oder im Temp-/Scratchpad-Ordner).',
 ].join(' ');
 
-// Variables a parent Claude Code session sets (when Otterdeck itself was started from one);
-// a claude in our tabs must not inherit them, or it thinks it is a child session.
-const STRIP_ENV = new Set([
-  'CLAUDECODE',
-  'CLAUDE_CODE_ENTRYPOINT',
-  'CLAUDE_CODE_SSE_PORT',
-  'CLAUDE_CODE_CHILD_SESSION',
-  'CLAUDE_CODE_SESSION_ID',
-  'CLAUDE_CODE_SESSION_ATTENDED',
-  'CLAUDE_CODE_MESSAGING_SOCKET',
-  'CLAUDE_CODE_MESSAGING_TOKEN',
-  'CLAUDE_CODE_EXECPATH',
-  'CLAUDE_PID',
-  'CLAUDE_EFFORT',
-  'OTTER_TAB',
-  'OTTER_TOKEN',
-  'OTTER_URL',
-]);
+const BTW_NOTE =
+  'Das ist eine Nebenfrage (/btw) zum laufenden Gespräch, gestellt während die eigentliche Arbeit weiterläuft. ' +
+  'Antworte kurz und direkt aus dem, was im Gespräch steht und was du weißt. Du hast hier keine Werkzeuge; ' +
+  'setz die Arbeit nicht fort und kündige nichts an.';
 
 class Tab {
   rec: TabRecord;
@@ -316,8 +302,7 @@ class Tab {
     this.autoTrust = cwd === project.path;
     this.answeringTrust = false;
 
-    const env: Record<string, string> = {};
-    for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !STRIP_ENV.has(k)) env[k] = v;
+    const env = baseEnv();
     env.COLORTERM = 'truecolor';
     env.OTTER_TAB = this.rec.id;
     env.OTTER_TOKEN = HOOK_TOKEN;
@@ -328,19 +313,8 @@ class Tab {
     if (this.rec.kind === 'claude') {
       const account = this.rec.account || project.account || DEFAULT_CLAUDE_DIR;
       this.rec.account = account;
-      // The default account (~/.claude) keeps its main file at ~/.claude.json, which Claude only
-      // finds when CLAUDE_CONFIG_DIR is unset. Setting it would make Claude look inside the folder
-      // and start its first-run setup.
-      if (path.resolve(account).toLowerCase() === path.join(HOME, '.claude').toLowerCase()) delete env.CLAUDE_CONFIG_DIR;
-      else env.CLAUDE_CONFIG_DIR = account;
+      useAccount(env, account);
       shareMemory(project.path, account);
-      // On the server Claude signs in with the long-lived token instead of a login that expires.
-      if (SERVER_MODE && !env.CLAUDE_CONFIG_DIR) {
-        try {
-          const token = fs.readFileSync(CLAUDE_TOKEN_FILE, 'utf8').trim();
-          if (token) env.CLAUDE_CODE_OAUTH_TOKEN = token;
-        } catch {}
-      }
       // The uploads folder comes through HOOK_SETTINGS (permissions.additionalDirectories), see hooks.ts.
       args = ['--settings', HOOK_SETTINGS, '--append-system-prompt', CHAT_NOTE];
       // Extra arguments from the settings; for tests e.g. OTTER_CLAUDE_ARGS="--permission-mode default".
@@ -508,9 +482,38 @@ class Tab {
   attachChat(ws: WebSocket) {
     this.chatClients.add(ws);
     if (!this.chat) this.openChat();
-    this.sendChat(ws, { t: 'reset', items: this.chat?.list() ?? [], truncated: !!this.chat?.truncated });
+    this.sendReset(ws);
     // A dormant tab starts when you look at it, in either view.
     if (!this.proc && this.status === 'dormant') this.start();
+  }
+
+  /**
+   * "/btw": a side question about this conversation. A copy of it answers (no tools, nothing saved),
+   * so Claude keeps working undisturbed and the question doesn't end up in the conversation.
+   */
+  async btw(question: string): Promise<string> {
+    const project = this.project;
+    if (this.rec.kind !== 'claude' || !project) throw new Error('Nebenbei fragen geht nur in Claude-Chats.');
+    const env = useAccount(baseEnv(), this.rec.account || project.account || DEFAULT_CLAUDE_DIR);
+    const args = ['--tools', '', '--no-session-persistence', '--strict-mcp-config', '--setting-sources', 'project', '--append-system-prompt', BTW_NOTE];
+    const file = this.transcriptFile();
+    if (this.rec.claudeSessionId && file && fs.existsSync(file)) args.push('--resume', this.rec.claudeSessionId, '--fork-session');
+    if (this.rec.model) args.push('--model', this.rec.model);
+    const cwd = fs.existsSync(project.path) ? project.path : HOME;
+    const j = await askClaude({ args, input: question, cwd, env, timeout: 4 * 60_000 });
+    return String(j?.result ?? '').trim() || 'Claude hat nichts geantwortet.';
+  }
+
+  private sendReset(ws: WebSocket) {
+    const items = this.chat?.list() ?? [];
+    this.sendChat(ws, { t: 'reset', items, older: this.chat?.olderCursor() ?? null });
+  }
+
+  /** The chat view scrolled to the top of a long chat: the part before it. */
+  sendOlder(ws: WebSocket, cursor: string) {
+    if (!this.chat) return this.sendChat(ws, { t: 'older', items: [], cursor: null, asked: cursor });
+    const r = this.chat.older(cursor);
+    this.sendChat(ws, { t: 'older', items: r.items, cursor: r.cursor, asked: cursor });
   }
 
   detachChat(ws: WebSocket) {
@@ -544,7 +547,7 @@ class Tab {
     if (!this.chatClients.size) return;
     this.closeChat();
     this.openChat();
-    for (const ws of this.chatClients) this.sendChat(ws, { t: 'reset', items: this.chat?.list() ?? [], truncated: !!this.chat?.truncated });
+    for (const ws of this.chatClients) this.sendReset(ws);
   }
 
   /**
@@ -562,6 +565,8 @@ class Tab {
       text = text.slice(1).replace(/^\s+/, '');
       if (!text) return true;
     }
+    // Line breaks go in as Ctrl+J. The usual "\" + Enter breaks long messages: Claude Code takes a
+    // long run of fast input as a paste, and inside a paste the "\" stays in the text.
     const lines = text.replace(/\r\n/g, '\n').split('\n');
     for (let i = 0; i < lines.length; i++) {
       for (let j = 0; j < lines[i].length; j += 48) {
@@ -569,7 +574,7 @@ class Tab {
         await new Promise((r) => setTimeout(r, 6));
       }
       if (i < lines.length - 1) {
-        this.proc?.write(this.rec.kind === 'agy' ? '\n' : '\\\r');
+        this.proc?.write('\n');
         await new Promise((r) => setTimeout(r, 15));
       }
     }

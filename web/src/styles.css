@@ -297,7 +297,7 @@ h3 {
   color: var(--faint);
   padding: 0 10px 6px;
 }
-.section-title.toggle:hover {
+.section-title.section-toggle:hover {
   color: var(--muted);
 }
 .section-title svg {
@@ -450,6 +450,34 @@ h3 {
 .notify-card span span {
   color: var(--muted);
   font-size: 12px;
+}
+
+.notify-card-wrap {
+  position: relative;
+}
+.notify-card-wrap .notify-card {
+  width: calc(100% - 16px);
+}
+.notify-card-close {
+  position: absolute;
+  top: 6px;
+  right: 14px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  color: var(--faint);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.notify-card-wrap:hover .notify-card-close,
+.notify-card-close:focus-visible {
+  opacity: 1;
+}
+.notify-card-close:hover {
+  background: var(--active);
+  color: var(--text);
 }
 
 /* ---------- status marks ---------- */
@@ -733,10 +761,13 @@ h3 {
   flex: 1;
   min-width: 0;
   user-select: text;
+  /* xterm stacks its canvases with z-index; keep them inside, under the overlays below. */
+  isolation: isolate;
 }
 .term-overlay {
   position: absolute;
   inset: 0;
+  z-index: 5;
   display: grid;
   place-items: center;
   background: color-mix(in srgb, var(--term-bg) 78%, transparent);
@@ -769,6 +800,7 @@ h3 {
 }
 .term-offline {
   position: absolute;
+  z-index: 5;
   left: 50%;
   bottom: 14px;
   transform: translateX(-50%);
