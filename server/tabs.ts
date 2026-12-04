@@ -52,7 +52,7 @@ import { accountEffort, encodeProjectDir } from './claudeData.ts';
 import { shareMemory } from './memory.ts';
 import { settings } from './settings.ts';
 import { TranscriptTail } from './transcript.ts';
-import { askClaude } from './claudeOnce.ts';
+import { askClaude, baseEnv, useAccount } from './claudeOnce.ts';
 import { folderTrustYes, parseLogin, parseMode, parsePrompt, parseSetup, promptSummary, readStepCursor, readSuggestion } from './prompt.ts';
 import { data, newId, save, type ProjectRecord, type TabRecord } from './store.ts';
 
@@ -73,49 +73,6 @@ const CHAT_NOTE = [
   'Nichts anderes kommt in diesen Block; Erklärungen davor oder danach als normaler Text.',
   'Bilder kannst du im Chat zeigen: als Markdown-Bild mit absolutem lokalem Pfad, z. B. ![Beschreibung](C:/Pfad/zum/bild.png) (Bild im Projektordner oder im Temp-/Scratchpad-Ordner).',
 ].join(' ');
-
-// Variables a parent Claude Code session sets (when Otterdeck itself was started from one);
-// a claude in our tabs must not inherit them, or it thinks it is a child session.
-const STRIP_ENV = new Set([
-  'CLAUDECODE',
-  'CLAUDE_CODE_ENTRYPOINT',
-  'CLAUDE_CODE_SSE_PORT',
-  'CLAUDE_CODE_CHILD_SESSION',
-  'CLAUDE_CODE_SESSION_ID',
-  'CLAUDE_CODE_SESSION_ATTENDED',
-  'CLAUDE_CODE_MESSAGING_SOCKET',
-  'CLAUDE_CODE_MESSAGING_TOKEN',
-  'CLAUDE_CODE_EXECPATH',
-  'CLAUDE_PID',
-  'CLAUDE_EFFORT',
-  'OTTER_TAB',
-  'OTTER_TOKEN',
-  'OTTER_URL',
-]);
-
-/** The server's environment without what belongs to the Claude session Otterdeck itself may run in. */
-function baseEnv(): Record<string, string> {
-  const env: Record<string, string> = {};
-  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !STRIP_ENV.has(k)) env[k] = v;
-  return env;
-}
-
-/** Points Claude at an account (its config folder) and, on the server, at the long-lived token. */
-function useAccount(env: Record<string, string>, account: string) {
-  // The default account (~/.claude) keeps its main file at ~/.claude.json, which Claude only
-  // finds when CLAUDE_CONFIG_DIR is unset. Setting it would make Claude look inside the folder
-  // and start its first-run setup.
-  if (path.resolve(account).toLowerCase() === path.join(HOME, '.claude').toLowerCase()) delete env.CLAUDE_CONFIG_DIR;
-  else env.CLAUDE_CONFIG_DIR = account;
-  // On the server Claude signs in with the long-lived token instead of a login that expires.
-  if (SERVER_MODE && !env.CLAUDE_CONFIG_DIR) {
-    try {
-      const token = fs.readFileSync(CLAUDE_TOKEN_FILE, 'utf8').trim();
-      if (token) env.CLAUDE_CODE_OAUTH_TOKEN = token;
-    } catch {}
-  }
-  return env;
-}
 
 const BTW_NOTE =
   'Das ist eine Nebenfrage (/btw) zum laufenden Gespräch, gestellt während die eigentliche Arbeit weiterläuft. ' +

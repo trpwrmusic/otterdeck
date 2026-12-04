@@ -5,7 +5,7 @@ import path from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { AppState, ChatClientMsg, EventMsg, FolderEntry, FolderListing, FolderRoot, ProjectView, SettingsView, TermClientMsg } from '../shared/types.ts';
 import { claudeBin, DATA_DIR, DEFAULT_CLAUDE_DIR, DEV, DEV_WEB_PORT, findClaude, FOUND_SHELL, HOOK_TOKEN, HOST, ICON_DIR, PORT, SERVER_MODE, UPLOAD_DIR, WEB_DIST, HOME } from './config.ts';
-import { recordUsage, usageViews } from './usage.ts';
+import { recordUsage, refreshModelLimits, usageViews } from './usage.ts';
 import { FOUND_TASK_DIR, bringBack, closeTask, connectToken, handOff, pollServer, receiveUpload, resultBundle, resultTranscript, serverInfo, serverView, setServer, startTask, storeToken } from './handoff.ts';
 import { AGY_AVAILABLE, FOUND_AGY, agyConversations } from './agy.ts';
 import { laptopView, pollLaptopNow, startLaptopPoll } from './laptop.ts';
@@ -454,6 +454,7 @@ const server = http.createServer(async (req, res) => {
       const t = tabs.get(tab);
       const account = t?.view().account;
       if (account && rate_limits && recordUsage(account, rate_limits)) events.emit('change');
+      if (account && rate_limits) refreshModelLimits(account, () => events.emit('change'));
       if (t && typeof model === 'string' && model && model !== t.modelLabel) {
         t.modelLabel = model.slice(0, 60);
         events.emit('change');

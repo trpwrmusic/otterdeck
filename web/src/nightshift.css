@@ -1100,7 +1100,8 @@
 }
 .usage-card {
   flex: none;
-  margin: 10px 0 12px;
+  /* Cards in a row (limits, phone, server): 10 px between them, 10 px above the first. */
+  margin: 0 0 10px;
   padding: 12px 14px 12px;
   border-radius: 12px;
   background: var(--raised);
@@ -1175,8 +1176,8 @@
 
 /* ---------- phone access card ---------- */
 
-.remote-card {
-  margin-top: 0;
+.usage-card:not(.usage-card + .usage-card) {
+  margin-top: 10px;
 }
 .usage-title {
   display: inline-flex;

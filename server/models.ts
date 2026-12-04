@@ -1,10 +1,10 @@
 // Which models each provider offers, for the "new chat" picker and the model switcher in the chat.
-import { execFile, spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { AGY_AVAILABLE, AGY_BIN } from './agy.ts';
-import { claudeBin, DATA_DIR } from './config.ts';
+import { askControl } from './claudeOnce.ts';
+import { DATA_DIR } from './config.ts';
 import type { ModelChoice, Provider } from '../shared/types.ts';
 
 /** Until Claude Code has told us its list (first start, or it can't be asked). */
@@ -34,50 +34,10 @@ try {
   }
 } catch {}
 
-/** Asks Claude Code (stream-json, no prompt sent: costs nothing) for its models. */
-function askClaudeModels(): Promise<any[]> {
-  return new Promise((resolve) => {
-    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'otter-models-'));
-    let out = '';
-    let done = false;
-    const child = spawn(claudeBin(), ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--strict-mcp-config', '--setting-sources', 'project'], {
-      cwd,
-      windowsHide: true,
-      stdio: ['pipe', 'pipe', 'ignore'],
-    });
-    const finish = (list: any[]) => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      child.kill();
-      setTimeout(() => fs.rmSync(cwd, { recursive: true, force: true }), 2000);
-      resolve(list);
-    };
-    const timer = setTimeout(() => finish([]), 45_000);
-    child.on('error', () => finish([]));
-    child.on('exit', () => finish([]));
-    child.stdout.setEncoding('utf8');
-    child.stdout.on('data', (chunk: string) => {
-      out += chunk;
-      let nl;
-      while ((nl = out.indexOf('\n')) >= 0) {
-        const line = out.slice(0, nl);
-        out = out.slice(nl + 1);
-        let j: any;
-        try {
-          j = JSON.parse(line);
-        } catch {
-          continue;
-        }
-        if (j.type === 'control_response' && j.response?.request_id === 'otter-models') {
-          const r = j.response.response ?? j.response;
-          finish(Array.isArray(r?.models) ? r.models : []);
-        }
-      }
-    });
-    // stdin stays open until the answer: without it Claude Code would end before answering.
-    child.stdin.write(JSON.stringify({ type: 'control_request', request_id: 'otter-models', request: { subtype: 'initialize' } }) + '\n');
-  });
+/** Asks Claude Code for its models (no prompt sent: costs nothing). */
+async function askClaudeModels(): Promise<any[]> {
+  const r = await askControl([]);
+  return Array.isArray(r.initialize?.models) ? r.initialize.models : [];
 }
 
 function loadClaudeModels() {

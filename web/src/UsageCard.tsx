@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Gauge } from 'lucide-react';
 import type { AccountView, UsageView } from '../../shared/types';
 import { usePersisted } from './api';
 
@@ -42,7 +43,9 @@ export function UsageCard({ account, accounts, usage }: { account: string | null
   return (
     <section className={`usage-card fold${folded ? ' folded' : ''}`} aria-label="Nutzungslimits">
       <div className="usage-head" role="button" tabIndex={0} onClick={() => setFolded(!folded)} title={folded ? 'Aufklappen' : 'Einklappen'}>
-        <span className="usage-title">Limits</span>
+        <span className="usage-title">
+          <Gauge size={14} /> Limits
+        </span>
         {folded && main ? (
           <span className={`usage-mini ${mainPct >= 90 ? 'hot' : mainPct >= 70 ? 'warm' : ''}`} title={`${label}: ${main.label}`}>
             <span className="usage-mini-label">{main.key === 'five_hour' ? 'Sitzung' : 'Woche'}</span>

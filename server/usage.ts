@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { askControl, claudeEnv } from './claudeOnce.ts';
 import { DATA_DIR } from './config.ts';
 import type { UsageView, UsageWindow } from '../shared/types.ts';
 
@@ -66,6 +67,46 @@ export function recordUsage(account: string, raw: any) {
   return false;
 }
 
+// ---------- per-model weekly limits (e.g. Fable) ----------
+// Claude Code doesn't hand them to the status line, only to the SDK's "get_usage" request. We ask
+// for them at most every 10 minutes per account, when its status line reports (it is in use).
+
+const SCOPED_FILE = path.join(DATA_DIR, 'usage-models.json');
+let scoped: Record<string, { at: number; windows: UsageWindow[] }> = {};
+try {
+  scoped = JSON.parse(fs.readFileSync(SCOPED_FILE, 'utf8'));
+} catch {}
+const scopedAsked = new Map<string, number>();
+
+export function refreshModelLimits(account: string, onChange: () => void) {
+  const k = accountKey(account);
+  if (Date.now() - (scopedAsked.get(k) ?? 0) < 10 * 60_000) return;
+  scopedAsked.set(k, Date.now());
+  askControl(['get_usage'], { env: claudeEnv(account), timeout: 60_000 })
+    .then((r) => {
+      const limits = r.get_usage?.rate_limits?.limits;
+      if (!Array.isArray(limits)) return;
+      const windows: UsageWindow[] = [];
+      for (const l of limits) {
+        const name = l?.kind === 'weekly_scoped' ? l.scope?.model?.display_name : null;
+        if (typeof name !== 'string' || !name.trim() || typeof l.percent !== 'number') continue;
+        windows.push({ key: `model_${name.trim().toLowerCase()}`, label: `Woche, ${name.trim()}`, percent: Math.max(0, Math.min(100, l.percent)), resetsAt: toMs(l.resets_at) });
+      }
+      const changed = JSON.stringify(scoped[k]?.windows ?? []) !== JSON.stringify(windows);
+      scoped[k] = { at: Date.now(), windows };
+      if (!changed) return;
+      try {
+        fs.writeFileSync(SCOPED_FILE, JSON.stringify(scoped, null, 2));
+      } catch {}
+      onChange();
+    })
+    .catch(() => {});
+}
+
 export function usageViews(): UsageView[] {
-  return Object.values(store);
+  // The status line's windows plus the per-model ones (theirs win if it ever sends them itself).
+  return Object.values(store).map((v) => {
+    const extra = (scoped[accountKey(v.account)]?.windows ?? []).filter((w) => !v.windows.some((x) => x.key === w.key));
+    return extra.length ? { ...v, windows: [...v.windows, ...extra] } : v;
+  });
 }
