@@ -119,6 +119,28 @@ else
   say "Kein systemd gefunden. Starten mit: otter"
 fi
 
+# ---- Desktop: app menu entry; the desktop app needs WebKitGTK ----
+if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || [ -d "$HOME/.local/share/applications" ]; then
+  mkdir -p "$HOME/.local/share/applications" "$HOME/.local/share/icons/hicolor/512x512/apps"
+  cp "$BASE/versions/$(cat "$BASE/current")/web/public/icon-512.png" "$HOME/.local/share/icons/hicolor/512x512/apps/otterdeck.png" 2>/dev/null || true
+  cat >"$HOME/.local/share/applications/otterdeck.desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Otterdeck
+Comment=Ein Zuhause für deine Claude-Code-Sitzungen
+Exec=$HOME/.local/bin/otter
+Icon=otterdeck
+Terminal=false
+Categories=Development;
+StartupWMClass=otterdeck
+DESKTOP
+  say "Eintrag im App-Menü angelegt"
+  if ! (ldconfig -p 2>/dev/null || /sbin/ldconfig -p 2>/dev/null) | grep -q 'libwebkit2gtk-4\.1\.so'; then
+    say "Für das eigene App-Fenster fehlt WebKitGTK (bis dahin öffnet sich ein Browser-Fenster):"
+    say "  sudo apt install libwebkit2gtk-4.1-0 libayatana-appindicator3-1"
+  fi
+fi
+
 # ---- Tailscale: the way in from other devices ----
 PORT=4747
 if command -v tailscale >/dev/null; then

@@ -25,7 +25,23 @@ Optionen als Umgebungsvariablen vor dem Aufruf: `OTTER_VERSION`, `OTTER_INSTALL_
 - **Startmenü:** „Otterdeck“
 - **Terminal:** `otter` öffnet, `otter stop` beendet alles, `otter status`, `otter restart`, `otter background` (nur der Server, ohne Fenster)
 
-Der Server läuft unsichtbar im Hintergrund auf `http://127.0.0.1:4747`, das Fenster ist ein App-Fenster deines Standardbrowsers, wenn er das kann (Chrome, Edge, Brave, Vivaldi, Chromium), sonst von Edge. Unter Windows bekommt der Startmenü-Eintrag dabei die App-Kennung dieses Fensters (`bin/shortcut-appid.ps1`, z. B. `Chrome.127.0.0.1_/`): So zeigt die Taskleiste das Otterdeck-Symbol, und Anheften heftet Otterdeck an statt den Browser. Die Symbole (`assets/otterdeck.ico` von 16 bis 256 px, `web/public/icon-*.png`) rendert `assets/build-icons.mjs` aus `web/public/icon.svg`, jede Größe für sich. Fenster schließen beendet keine Sitzung; erst `otter stop` beendet alles. Beim nächsten Start setzen die Claude-Tabs ihr Gespräch fort.
+### Desktop-App
+
+Seit 0.5.0 bringt jede Version eine eigene Desktop-App mit (`desktop/`, Tauri, unter `versions/<version>/app/`), und `otter` öffnet sie statt eines Browser-Fensters:
+
+- ein eigenes Fenster mit Otterdeck-Symbol in Taskleiste und Dock, Größe und Position bleiben gespeichert
+- ein Symbol im Infobereich: Linksklick öffnet das Fenster, der Tooltip zeigt, wie viele Claudes warten, arbeiten oder fertig sind, das Menü beendet das Fenster oder ganz Otterdeck
+- Benachrichtigungen des Systems, wenn Claude auf dich wartet und das Fenster nicht vorn ist
+- Fenster schließen versteckt es nur, Claude arbeitet weiter; ein zweiter Start holt das offene Fenster nach vorn
+- Links nach außen öffnen im Standardbrowser
+
+Die App ist eine dünne Hülle: Sie startet den Server, falls er nicht läuft, und zeigt `http://127.0.0.1:4747`. Spracheingabe am Rechner läuft wie bisher über Claude Codes `/voice`. Unter Linux braucht das Fenster WebKitGTK (`sudo apt install libwebkit2gtk-4.1-0 libayatana-appindicator3-1`), der Installer legt dazu einen Eintrag im App-Menü an. Fehlt WebKitGTK oder steht `"desktopApp": false` in `settings.json` (oder `OTTER_BROWSER=1`), öffnet sich wie früher ein Browser-Fenster.
+
+Selbst bauen: `cd desktop && cargo build --release`, danach nimmt `node bin/pack.mjs` die App ins Paket. Zum Ausprobieren aus dem Checkout: `OTTER_ROOT=<checkout> desktop/target/release/otterdeck`.
+
+### Browser-Fenster
+
+Ohne Desktop-App läuft der Server unsichtbar im Hintergrund auf `http://127.0.0.1:4747`, das Fenster ist ein App-Fenster deines Standardbrowsers, wenn er das kann (Chrome, Edge, Brave, Vivaldi, Chromium), sonst von Edge. Unter Windows bekommt der Startmenü-Eintrag dabei die App-Kennung dieses Fensters (`bin/shortcut-appid.ps1`, z. B. `Chrome.127.0.0.1_/`): So zeigt die Taskleiste das Otterdeck-Symbol, und Anheften heftet Otterdeck an statt den Browser. Die Symbole (`assets/otterdeck.ico` von 16 bis 256 px, `web/public/icon-*.png`) rendert `assets/build-icons.mjs` aus `web/public/icon.svg`, jede Größe für sich. Fenster schließen beendet keine Sitzung; erst `otter stop` beendet alles. Beim nächsten Start setzen die Claude-Tabs ihr Gespräch fort.
 
 ## Einstellungen
 

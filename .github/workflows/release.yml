@@ -30,7 +30,18 @@ jobs:
       - name: Version matches the tag
         shell: bash
         run: test "v$(node -p "require('./package.json').version")" = "${GITHUB_REF_NAME}"
-      - run: node bin/pack.mjs release
+      # The desktop app (Tauri): its own window, tray and notifications.
+      - name: Linux libraries for the desktop app
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+      - name: Desktop app
+        working-directory: desktop
+        run: cargo build --release --locked
+      - run: node bin/pack.mjs release --require-app
       - uses: actions/upload-artifact@v4
         with:
           name: pack-${{ matrix.os }}

@@ -83,7 +83,9 @@ function findBrowserWin() {
 
 /** Linux: the default browser's command (xdg-settings), if it is one of the Chromium family. */
 function findBrowserLinux() {
-  const desktop = quiet('xdg-settings', ['get', 'default-web-browser']).trim().replace(/\.desktop$/, '');
+  const desktop = quiet('xdg-settings', ['get', 'default-web-browser'])
+    .trim()
+    .replace(/\.desktop$/, '');
   const names = {
     'google-chrome': ['google-chrome', 'google-chrome-stable'],
     chromium: ['chromium', 'chromium-browser'],
@@ -105,7 +107,10 @@ function findBrowserLinux() {
  * (base name of the browser, host and path of the page, the profile when it isn't "Default").
  */
 function windowAppId(browser) {
-  const exe = path.basename(browser).toLowerCase().replace(/\.exe$/, '');
+  const exe = path
+    .basename(browser)
+    .toLowerCase()
+    .replace(/\.exe$/, '');
   const base = { chrome: 'Chrome', msedge: 'MSEdge', brave: 'Brave', vivaldi: 'Vivaldi', chromium: 'Chromium' }[exe];
   if (!base) return null;
   const userData = {
@@ -115,7 +120,8 @@ function windowAppId(browser) {
   }[exe];
   let profile = 'Default';
   try {
-    if (userData) profile = JSON.parse(fs.readFileSync(path.join(process.env.LOCALAPPDATA || '', userData, 'Local State'), 'utf8')).profile?.last_used || 'Default';
+    if (userData)
+      profile = JSON.parse(fs.readFileSync(path.join(process.env.LOCALAPPDATA || '', userData, 'Local State'), 'utf8')).profile?.last_used || 'Default';
   } catch {}
   const u = new globalThis.URL(URL + '/');
   return `${base}.${u.hostname}_${u.pathname}${profile === 'Default' ? '' : '.' + profile.replace(/\s+/g, '')}`;
@@ -132,7 +138,23 @@ function tieShortcut(browser) {
   }).unref();
 }
 
+/** The desktop app that came with this version (built by the release workflow), if any. */
+function desktopApp() {
+  if (process.env.OTTER_BROWSER === '1' || saved.desktopApp === false) return null;
+  const exe = path.join(ROOT, 'app', IS_WIN ? 'otterdeck.exe' : 'otterdeck');
+  if (!fs.existsSync(exe)) return null;
+  // Linux: the window needs WebKitGTK (libwebkit2gtk-4.1); without it the browser window stays.
+  if (!IS_WIN && !/libwebkit2gtk-4\.1\.so/.test(quiet('ldconfig', ['-p']) || quiet('/sbin/ldconfig', ['-p']))) return null;
+  return exe;
+}
+
 function openWindow() {
+  // The desktop app: its own window, tray and notifications. It shows the server started above.
+  const app = desktopApp();
+  if (app) {
+    spawn(app, [], { detached: true, stdio: 'ignore', windowsHide: false, env: { ...process.env, OTTER_PORT: String(PORT) } }).unref();
+    return;
+  }
   const browser = IS_WIN ? findBrowserWin() : process.platform === 'linux' ? findBrowserLinux() : null;
   if (browser) spawn(browser, [`--app=${URL}`], { detached: true, stdio: 'ignore' }).unref();
   if (browser && IS_WIN) tieShortcut(browser);
