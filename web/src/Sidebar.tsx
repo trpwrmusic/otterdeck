@@ -1,5 +1,5 @@
 import { useRef, useState, type DragEvent, type MouseEvent } from 'react';
-import { AppWindow, ArrowUpCircle, ArrowUpRight, BellRing, ChevronRight, Laptop, MessageCircle, MessagesSquare, Server, Settings, Pin, Plus, RefreshCw, Search } from 'lucide-react';
+import { AppWindow, ArrowUpCircle, ArrowUpRight, BellRing, ChevronRight, Laptop, MessageCircle, MessagesSquare, Server, Settings, Pin, Plus, RefreshCw, Search, X } from 'lucide-react';
 import type { AppState, Chat, ProjectView, TabView } from '../../shared/types';
 
 export type View = 'project' | 'add' | 'chats' | 'apps' | 'settings' | `plugin:${string}`;
@@ -134,6 +134,8 @@ export function Sidebar(props: Props) {
   const done = state.tabs.filter((t) => t.status === 'done' && t.unseen).length;
   const adding = view !== 'project';
   const [showOlder, setShowOlder] = usePersisted('otter.showOlder', false);
+  /** The notifications card was used or closed once: it doesn't come back (the browser may still say "default"). */
+  const [notifyAsked, setNotifyAsked] = usePersisted('otter.notifyAsked', false);
   const [closedGroups, setClosedGroups] = usePersisted<Record<string, boolean>>('otter.closedGroups', {});
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   /** What is being renamed inline: a project (its id) or a group ("group:<name>"), or a new group for a project. */
@@ -530,14 +532,26 @@ export function Sidebar(props: Props) {
         </button>
       )}
 
-      {notifyPermission === 'default' && state.projects.length > 0 && (
-        <button className="notify-card" onClick={onEnableNotifications}>
-          <BellRing size={16} />
-          <span>
-            <strong>Benachrichtigungen</strong>
-            <span>Wenn Claude auf dich wartet</span>
-          </span>
-        </button>
+      {notifyPermission === 'default' && !notifyAsked && state.projects.length > 0 && (
+        <div className="notify-card-wrap">
+          <button
+            className="notify-card"
+            onClick={() => {
+              // Closing the browser's question without an answer leaves "default": don't ask again and again.
+              setNotifyAsked(true);
+              onEnableNotifications();
+            }}
+          >
+            <BellRing size={16} />
+            <span>
+              <strong>Benachrichtigungen</strong>
+              <span>Wenn Claude auf dich wartet</span>
+            </span>
+          </button>
+          <button className="notify-card-close" title="Ausblenden" onClick={() => setNotifyAsked(true)}>
+            <X size={13} />
+          </button>
+        </div>
       )}
 
       {peek && !menu && !dragging && !movingProject && <Peek state={state} projectId={peek.id} top={peek.top} />}

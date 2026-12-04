@@ -33,8 +33,10 @@ function toMs(v: unknown): number | null {
 }
 
 function windowOf(key: string, label: string, w: any): UsageWindow | null {
-  if (!w || typeof w.used_percentage !== 'number') return null;
-  return { key, label, percent: Math.max(0, Math.min(100, w.used_percentage)), resetsAt: toMs(w.resets_at) };
+  // The main windows say used_percentage; the per-model ones (model_scoped, e.g. Fable) utilization.
+  const pct = typeof w?.used_percentage === 'number' ? w.used_percentage : typeof w?.utilization === 'number' ? w.utilization : null;
+  if (pct === null) return null;
+  return { key, label, percent: Math.max(0, Math.min(100, pct)), resetsAt: toMs(w.resets_at) };
 }
 
 export function recordUsage(account: string, raw: any) {
@@ -46,7 +48,8 @@ export function recordUsage(account: string, raw: any) {
   }
   if (Array.isArray(raw.model_scoped))
     raw.model_scoped.forEach((m: any, i: number) => {
-      const w = windowOf(`model_${i}`, `Woche, ${m?.display_name ?? 'Modell'}`, m);
+      const name = typeof m?.display_name === 'string' && m.display_name.trim() ? m.display_name.trim() : null;
+      const w = windowOf(name ? `model_${name.toLowerCase()}` : `model_${i}`, `Woche, ${name ?? 'Modell'}`, m);
       if (w) windows.push(w);
     });
   if (!windows.length) return false;

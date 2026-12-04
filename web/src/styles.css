@@ -452,6 +452,34 @@ h3 {
   font-size: 12px;
 }
 
+.notify-card-wrap {
+  position: relative;
+}
+.notify-card-wrap .notify-card {
+  width: calc(100% - 16px);
+}
+.notify-card-close {
+  position: absolute;
+  top: 6px;
+  right: 14px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  color: var(--faint);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.notify-card-wrap:hover .notify-card-close,
+.notify-card-close:focus-visible {
+  opacity: 1;
+}
+.notify-card-close:hover {
+  background: var(--active);
+  color: var(--text);
+}
+
 /* ---------- status marks ---------- */
 
 .mark {

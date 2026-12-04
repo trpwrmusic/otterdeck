@@ -1345,6 +1345,37 @@
 }
 
 /* side-panel cards that fold to one line */
+/* Folded limits: the one number that matters, with a small bar. */
+.usage-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.usage-mini-bar {
+  width: 44px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--active);
+  overflow: hidden;
+}
+.usage-mini-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--text);
+}
+.usage-mini.warm .usage-mini-bar span {
+  background: #e5a93d;
+}
+.usage-mini.hot .usage-mini-bar span {
+  background: var(--danger, #e5484d);
+}
+.usage-mini .usage-pct {
+  color: var(--text);
+  font-weight: 600;
+}
 .usage-card.fold .usage-head {
   cursor: pointer;
   user-select: none;
