@@ -925,3 +925,32 @@ input.sort-name:focus {
     opacity: 1;
   }
 }
+
+/* ---------- update download progress (settings) ---------- */
+
+.set-progress {
+  margin: 0 16px 12px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.set-progress span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent, var(--text));
+  transition: width 0.25s var(--ease);
+}
+.set-progress span.unknown {
+  width: 30%;
+  animation: set-progress-slide 1.2s ease-in-out infinite;
+}
+@keyframes set-progress-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}

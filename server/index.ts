@@ -16,6 +16,7 @@ import { foundTailscale, isRemote, refreshRemote, remoteAllowed, remoteView, set
 import { applyChatSort, planChatSort } from './chatSort.ts';
 import { allChats, attachChat, conversations, lastChatAt, listAccounts, slashCommands, suggestions } from './claudeData.ts';
 import { deleteChat, isArchived, setArchived } from './chatArchive.ts';
+import { forgetDesktop, syncDesktop } from './desktopSync.ts';
 import { changes, fileDiff, listDir, readFile, safeJoin } from './git.ts';
 import { imageHeaders, localImage, TEMP_DIR, toolImage } from './images.ts';
 import { writeHookSettings } from './hooks.ts';
@@ -79,6 +80,11 @@ setInterval(pollBranches, 4000);
 
 let accounts = listAccounts();
 setInterval(() => (accounts = listAccounts()), 60_000);
+
+// ---------- the Claude desktop app lists the chats started here ----------
+// Its records point at the transcript; title and time follow every 20 s (desktopSync.ts).
+setTimeout(() => syncDesktop(isArchived), 5_000).unref();
+setInterval(() => syncDesktop(isArchived), 20_000).unref();
 
 // ---------- when each project last had a chat ----------
 // The newest transcript in the project's folder, across all accounts. Polled, not watched: cheap stats.
@@ -159,8 +165,9 @@ function state(): AppState {
 
 function release(): AppState['release'] {
   const u = updateView();
-  if (u.ready) return { latest: u.latest, ready: u.ready };
-  return updatable() ? { latest: u.latest, ready: null } : null;
+  const live = { busy: u.busy === 'checking' ? null : u.busy, progress: u.progress, error: u.error };
+  if (u.ready) return { latest: u.latest, ready: u.ready, ...live };
+  return updatable() || live.busy ? { latest: u.latest, ready: null, ...live } : null;
 }
 
 // ---------- settings page ----------
@@ -706,14 +713,14 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, settingsView());
     }
     if (url.pathname === '/api/updates/install' && method === 'POST') {
-      try {
-        await installUpdate();
-      } catch (err) {
-        return json(res, 400, { error: (err as Error).message });
-      }
-      json(res, 200, settingsView());
-      // Starts the new version as soon as no Claude is in the middle of something (after the answer).
-      return void setTimeout(() => requestRestart(), 300);
+      // Runs in the background: the page follows download and install through the app state.
+      if (!updateView().busy)
+        installUpdate().then(
+          // Starts the new version as soon as no Claude is in the middle of something.
+          () => setTimeout(() => requestRestart(), 300),
+          () => events.emit('change'),
+        );
+      return json(res, 200, settingsView());
     }
     if (url.pathname === '/api/shutdown' && method === 'POST') {
       json(res, 200, { ok: true });
@@ -798,6 +805,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/chats/archive' && method === 'POST') {
       const body = await readBody(req);
       setArchived(String(body.sessionId), !!body.archived);
+      syncDesktop(isArchived);
       return json(res, 200, { ok: true });
     }
     if (url.pathname === '/api/chats/delete' && method === 'POST') {
@@ -809,6 +817,7 @@ const server = http.createServer(async (req, res) => {
       if (open.length) await new Promise((r) => setTimeout(r, 1200));
       try {
         deleteChat(sessionId);
+        forgetDesktop(sessionId);
         pollLastChats();
         events.emit('change');
         return json(res, 200, { ok: true });

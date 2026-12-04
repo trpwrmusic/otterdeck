@@ -130,7 +130,7 @@ export function SettingsPage({ state }: { state: AppState }) {
   // Remote, server and update state live in the app state; reload when it changes.
   useEffect(() => {
     load();
-  }, [load, state.update.pending, state.release?.latest, state.release?.ready]);
+  }, [load, state.update.pending, state.release?.latest, state.release?.ready, state.release?.error]);
 
   if (!view) return <main className="pane settings">{error && <div className="set-error">{error}</div>}</main>;
 
@@ -138,7 +138,12 @@ export function SettingsPage({ state }: { state: AppState }) {
   const win = view.platform === 'win32';
   const server = v.role === 'server';
   const remote = state.remote;
-  const u = view.update;
+  // Download and install run in the background: their progress comes live with the app state.
+  const live = state.release;
+  const u = live
+    ? { ...view.update, busy: live.busy ?? (view.update.busy === 'checking' ? 'checking' : null), progress: live.progress, error: live.error, ready: live.ready ?? view.update.ready }
+    : view.update;
+  const restartQueued = state.update.pending;
   const restartNames = view.restart.map((k) => LABELS[k] ?? k);
 
   const setRemote = async (on: boolean) => {
@@ -332,6 +337,12 @@ export function SettingsPage({ state }: { state: AppState }) {
           <Row title="Code-Änderungen aufgeklappt" hint="Änderungen an Dateien zeigen im Chat gleich den Unterschied. Aus: nur der Dateiname, aufklappen per Klick.">
             <Toggle label="Code-Änderungen aufgeklappt" on={v.editsOpen} onChange={(on) => save({ editsOpen: on })} />
           </Row>
+          <Row
+            title="Chats in der Claude-Desktop-App"
+            hint="Chats aus Otterdeck erscheinen dort unter Code, nach dem nächsten Start der App. Chats anderer Konten liegen dafür zusätzlich (verknüpft, nicht kopiert) im Ordner .claude; weiterschreiben in der App läuft mit deren Konto."
+          >
+            <Toggle label="Chats in der Claude-Desktop-App" on={v.desktopChats} onChange={(on) => save({ desktopChats: on })} />
+          </Row>
           <Row title="Chats ordnen" hint="Claude schlägt Projekte für deine letzten Chats vor, nach Ordner und Thema." wide>
             <ChatSorter home={state.home} sep={state.sep} />
           </Row>
@@ -349,11 +360,15 @@ export function SettingsPage({ state }: { state: AppState }) {
                   u.busy === 'checking'
                     ? 'Suche nach Updates …'
                     : u.busy === 'downloading'
-                      ? 'Lädt herunter …'
+                      ? u.progress !== null
+                        ? `Lädt Version ${u.latest} herunter … ${Math.round(u.progress * 100)} %`
+                        : `Lädt Version ${u.latest} herunter …`
                       : u.busy === 'installing'
-                        ? 'Wird installiert …'
+                        ? 'Entpackt und richtet die neue Version ein …'
                         : u.ready
-                          ? 'Startet, sobald kein Claude mehr arbeitet.'
+                          ? restartQueued
+                            ? 'Otterdeck startet neu, sobald kein Claude mehr arbeitet. Die Chats machen danach weiter.'
+                            : 'Startet mit dem nächsten Neustart.'
                           : u.error
                             ? u.error
                             : u.checkedAt
@@ -361,7 +376,19 @@ export function SettingsPage({ state }: { state: AppState }) {
                               : 'Noch nicht geprüft.'
                 }
               >
-                {!u.ready && u.latest && u.latest !== u.version && !u.error ? (
+                {u.busy === 'downloading' || u.busy === 'installing' ? (
+                  <button className="btn small primary" disabled>
+                    <RefreshCw size={14} className="spin" /> Wird aktualisiert
+                  </button>
+                ) : u.ready ? (
+                  <button
+                    className="btn small primary"
+                    title="Laufende Chats werden unterbrochen und machen nach dem Neustart von selbst weiter"
+                    onClick={() => api.restart(undefined, true)}
+                  >
+                    Jetzt neu starten
+                  </button>
+                ) : u.latest && u.latest !== u.version && !u.error ? (
                   <button className="btn small primary" disabled={!!u.busy} onClick={() => run(api.installUpdate)}>
                     Jetzt aktualisieren
                   </button>
@@ -371,6 +398,11 @@ export function SettingsPage({ state }: { state: AppState }) {
                   </button>
                 )}
               </Row>
+              {u.busy === 'downloading' && (
+                <div className="set-progress" role="progressbar" aria-valuenow={u.progress === null ? undefined : Math.round(u.progress * 100)}>
+                  <span className={u.progress === null ? 'unknown' : ''} style={u.progress === null ? undefined : { width: `${Math.max(3, u.progress * 100)}%` }} />
+                </div>
+              )}
               {u.notes && !u.ready && u.latest !== u.version && <pre className="set-notes">{u.notes}</pre>}
               <Row title="Automatisch nach Updates suchen" hint="Alle paar Stunden. Installiert wird erst, wenn du es bestätigst.">
                 <Toggle label="Automatisch nach Updates suchen" on={v.updateCheck} onChange={(on) => save({ updateCheck: on })} />

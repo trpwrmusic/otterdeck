@@ -230,7 +230,7 @@ export interface AppState {
   /** File changes in a chat start unfolded (setting). */
   editsOpen: boolean;
   /** A newer release: found (latest) or downloaded and waiting for the restart (ready). */
-  release: { latest: string | null; ready: string | null } | null;
+  release: { latest: string | null; ready: string | null; busy: 'downloading' | 'installing' | null; progress: number | null; error: string | null } | null;
   /** Installed plugins (<data>/plugins), shown in the sidebar. */
   plugins: PluginView[];
 }
@@ -543,6 +543,8 @@ export interface Settings {
   updateCheck: boolean;
   /** File changes in a chat start unfolded. */
   editsOpen: boolean;
+  /** Chats started here also show up in the Claude desktop app (Code). */
+  desktopChats: boolean;
 }
 export type SettingsKey = keyof Settings;
 
@@ -555,6 +557,8 @@ export interface UpdateView {
   /** Release notes of the newer version. */
   notes: string | null;
   busy: 'checking' | 'downloading' | 'installing' | null;
+  /** Share of the download done (0 to 1) while downloading, null when the size is unknown. */
+  progress: number | null;
   /** A newer version is installed and starts with the next restart. */
   ready: string | null;
   error: string | null;

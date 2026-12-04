@@ -72,6 +72,8 @@ interface Data {
   laptopUrl?: string;
   /** Session ids of archived chats: Otterdeck doesn't list them (chatArchive.ts). */
   archived?: string[];
+  /** Records Otterdeck wrote for the Claude desktop app, per session id (desktopSync.ts). */
+  desktopRecords?: Record<string, { file: string; mtime: number }>;
 }
 
 const FILE = path.join(DATA_DIR, 'state.json');
@@ -79,7 +81,7 @@ const FILE = path.join(DATA_DIR, 'state.json');
 function load(): Data {
   try {
     const d = JSON.parse(fs.readFileSync(FILE, 'utf8'));
-    return { version: 1, projects: d.projects ?? [], tabs: d.tabs ?? [], activityV2: d.activityV2, groupIcons: d.groupIcons ?? {}, server: d.server, handoffs: d.handoffs ?? [], laptopUrl: d.laptopUrl, archived: d.archived ?? [] };
+    return { version: 1, projects: d.projects ?? [], tabs: d.tabs ?? [], activityV2: d.activityV2, groupIcons: d.groupIcons ?? {}, server: d.server, handoffs: d.handoffs ?? [], laptopUrl: d.laptopUrl, archived: d.archived ?? [], desktopRecords: d.desktopRecords ?? {} };
   } catch {
     return { version: 1, projects: [], tabs: [] };
   }

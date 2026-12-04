@@ -88,7 +88,7 @@ git tag -a v0.3.0 -m "Was neu ist"
 git push origin v0.3.0
 ```
 
-Installierte Otterdecks suchen alle paar Stunden nach einem neuen Release. „Jetzt aktualisieren“ lädt das Paket, entpackt es neben die laufende Version, stellt `current` um und startet neu, sobald kein Claude mehr arbeitet. Die vorige Version bleibt liegen; zurück geht es, indem man ihren Namen in `current` schreibt. Lokal bauen: `npm run build && node bin/pack.mjs`.
+Installierte Otterdecks suchen alle paar Stunden nach einem neuen Release. „Jetzt aktualisieren“ lädt das Paket, entpackt es neben die laufende Version, stellt `current` um und startet neu, sobald kein Claude mehr arbeitet. Das läuft im Hintergrund: Einstellungen und die Karte in der Seitenleiste zeigen den Download in Prozent, dann das Einrichten; danach startet „Jetzt neu starten“ sofort (laufende Chats machen danach weiter). Die vorige Version bleibt liegen; zurück geht es, indem man ihren Namen in `current` schreibt. Lokal bauen: `npm run build && node bin/pack.mjs`.
 
 Ein Git-Checkout (Entwicklung) aktualisiert sich nicht selbst: `git pull`, `npm run build`, dann meldet Otterdeck „Neue Version bereit“.
 
@@ -134,6 +134,12 @@ Jeder Claude-Tab lässt sich zwischen **Terminal** und **Chat** umschalten (Kopf
 - `/btw <Frage>` fragt nebenbei, ohne Claude zu unterbrechen: Eine Kopie des Gesprächs antwortet (`claude -p --resume … --fork-session`, ohne Werkzeuge, nichts wird gespeichert). Die Antwort steht über dem Eingabefeld und gehört nicht zum Gespräch.
 - Spracheingabe (Mikrofon im Eingabefeld, klicken oder gedrückt halten): In einem Claude-Tab am PC hört Claude Code selbst zu (`/voice`). Otterdeck hält dafür die Leertaste im Terminal des Tabs gedrückt (alle 33 ms ein Leerzeichen, wie eine gehaltene Taste), liest die erkannten Wörter live aus Claudes Eingabefeld, nimmt sie danach mit Strg+U wieder heraus und setzt sie ins Textfeld. Vorher schaltet Otterdeck Voice im Konto ein (`voice: {enabled: true, mode: "hold"}` in `settings.json`, Claude Code liest das nach etwa 2 s neu). Auf dem Handy und in Antigravity-Tabs erkennt der Browser die Sprache (Web Speech API; Chrome schickt den Ton an Google, Safari an Apple). Enter übernimmt und sendet, Esc verwirft.
 - Sprache und Mikrofon wählt das kleine Menü links vom Mikrofon. Die Sprache ist Claude Codes Einstellung `language` in allen Konten (sie gilt dort auch für die Antworten) und für den Browser. Claude Code nimmt immer mit dem Standardmikrofon des Rechners auf; die Auswahl macht das gewählte zum Standard (Windows: `bin/audio-input.ps1`, Linux: `pactl`). Im Browser am PC wird das gewählte Mikrofon an die Erkennung übergeben, wo der Browser das kann.
+
+## Chats in der Claude-Desktop-App
+
+Claude-Chats aus Otterdeck erscheinen auch in der Claude-Desktop-App unter Code (Einstellung „Chats in der Claude-Desktop-App“, an). Die App listet nur Sitzungen, für die sie einen Eintrag hat: `claude-code-sessions/<Konto>/<Organisation>/local_<id>.json` in ihrem Datenordner (`%APPDATA%\Claude`, `~/Library/Application Support/Claude`, `~/.config/Claude`), mit der Sitzungs-ID von Claude Code als `cliSessionId`. Otterdeck schreibt einen solchen Eintrag für jeden Claude-Tab, in den Ordner des Kontos, mit dem die App angemeldet ist, und hält Titel, Zeit und „archiviert“ aktuell, solange die App den Eintrag nicht selbst geändert hat (`server/desktopSync.ts`, alle 20 s). Die App liest die Einträge beim Start; neue Chats erscheinen also nach dem nächsten Start der App.
+
+Die App setzt Chats mit Claude Code im Ordner `~/.claude` fort. Chats anderer Konten (etwa `~/.claude-work`) bekommen dort einen Hardlink auf ihr Transkript: dieselbe Datei unter zweitem Namen, keine Kopie. Weiterschreiben in der App läuft mit dem Konto der App. Löschen in Otterdeck entfernt auch Eintrag und Hardlink.
 
 ## Chats archivieren und löschen
 
