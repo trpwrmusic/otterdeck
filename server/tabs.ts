@@ -53,7 +53,7 @@ import { shareMemory } from './memory.ts';
 import { settings } from './settings.ts';
 import { TranscriptTail } from './transcript.ts';
 import { askClaude, baseEnv, useAccount } from './claudeOnce.ts';
-import { folderTrustYes, parseLogin, parseMode, parsePrompt, parseSetup, promptSummary, readStepCursor, readSuggestion } from './prompt.ts';
+import { answerFolderTrust, folderTrustYes, parseLogin, parseMode, parsePrompt, parseSetup, promptSummary, readStepCursor, readSuggestion } from './prompt.ts';
 import { data, newId, save, type ProjectRecord, type TabRecord } from './store.ts';
 
 const { Terminal } = headless as unknown as typeof import('@xterm/headless');
@@ -255,6 +255,8 @@ class Tab {
 
   /** Claude's folder trust question gets answered once per start, for the project's own folder. */
   private autoTrust = false;
+  /** While Otterdeck answers the trust question itself, the dialog stays out of view. */
+  private answeringTrust = false;
 
   setStatus(s: TabStatus) {
     if (s !== 'waiting') this.beforeDialog = s;
@@ -298,6 +300,7 @@ class Tab {
     // You added this folder as a project, so Claude's trust question for it is answered for you
     // (only for the project's own folder, not the fallback when it is missing).
     this.autoTrust = cwd === project.path;
+    this.answeringTrust = false;
 
     const env = baseEnv();
     env.COLORTERM = 'truecolor';
@@ -654,13 +657,11 @@ class Tab {
       const p = (claude ? parseSetup(screen) : null) ?? parsePrompt(screen);
       // Several questions: which one is open (its tab is highlighted in the bar).
       if (p?.steps && this.term) p.stepAt = readStepCursor(this.term);
-      const trustYes = claude && p && this.autoTrust ? folderTrustYes(p) : null;
+      const trustYes = claude && p && (this.autoTrust || this.answeringTrust) ? folderTrustYes(p) : null;
       if (p && trustYes !== null) {
-        this.autoTrust = false;
-        void this.answerTrust();
+        if (this.autoTrust) void this.answerTrust();
         return;
       }
-      if (this.trusting) return;
       const login = claude && !p ? parseLogin(screen) : null;
       if (JSON.stringify(p) === JSON.stringify(this.prompt) && JSON.stringify(login) === JSON.stringify(this.login)) return;
       this.prompt = p;
@@ -695,50 +696,24 @@ class Tab {
     return true;
   }
 
-  /** True while Otterdeck answers the folder trust question itself; the dialog isn't shown meanwhile. */
-  private trusting = false;
-
   /**
-   * Answers the folder trust question with yes. Claude draws that dialog a second time shortly after
-   * it first appears and puts the cursor back on "No, exit", so this waits until the screen has
-   * settled, moves to yes, checks the cursor really is there, and only then presses Enter. If that
-   * doesn't work out, the dialog is shown as usual.
+   * Answers the folder trust question with yes, without showing it or counting it as your activity.
+   * If that doesn't work, the dialog shows up like any other and you answer it yourself.
    */
   private async answerTrust() {
-    this.trusting = true;
-    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-    try {
-      let last = '';
-      let since = Date.now();
-      for (const end = Date.now() + 8000; Date.now() < end && Date.now() - since < 700; ) {
-        await wait(50);
-        const now = this.screen().join('\n');
-        if (now !== last) {
-          last = now;
-          since = Date.now();
-        }
-      }
-      for (let attempt = 0; attempt < 4 && this.proc; attempt++) {
-        const p = parsePrompt(this.screen());
-        const yes = p ? folderTrustYes(p) : null;
-        if (!p || yes === null) return;
-        const delta = yes - p.selected;
-        for (let i = 0; i < Math.abs(delta); i++) {
-          this.proc?.write(delta > 0 ? '\x1b[B' : '\x1b[A');
-          await wait(35);
-        }
-        await wait(250);
-        const check = parsePrompt(this.screen());
-        if (check && folderTrustYes(check) === check.selected) {
-          this.proc?.write('\r');
-          await wait(600); // let the dialog go away before the screen is read again
-          return;
-        }
-      }
-    } finally {
-      this.trusting = false;
-      this.scheduleDetect();
-    }
+    this.autoTrust = false;
+    this.answeringTrust = true;
+    // Keys go only to this start of Claude, not to a new one after a restart.
+    const proc = this.proc;
+    const ok = await answerFolderTrust(
+      () => this.screen(),
+      (keys) => {
+        if (this.proc === proc) proc?.write(keys);
+      },
+    ).catch(() => false);
+    if (this.proc !== proc) return;
+    this.answeringTrust = false;
+    if (!ok && this.proc) this.scheduleDetect();
   }
 
   /** Types the code from the sign-in page into Claude's "Paste code here" field and confirms it. */
