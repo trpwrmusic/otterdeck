@@ -61,7 +61,6 @@ const { SerializeAddon } = serialize as unknown as typeof import('@xterm/addon-s
 /** Fires "change" whenever something the UI shows has changed. */
 export const events = new EventEmitter();
 const changed = () => events.emit('change');
-
 /**
  * Added to every Claude session in Otterdeck: mails go into a ```mail block, which the chat view
  * shows as a card with copy buttons (copying from the terminal would carry its indentation along).
@@ -559,6 +558,8 @@ class Tab {
       text = text.slice(1).replace(/^\s+/, '');
       if (!text) return true;
     }
+    // Line breaks go in as Ctrl+J. The usual "\" + Enter breaks long messages: Claude Code takes a
+    // long run of fast input as a paste, and inside a paste the "\" stays in the text.
     const lines = text.replace(/\r\n/g, '\n').split('\n');
     for (let i = 0; i < lines.length; i++) {
       for (let j = 0; j < lines[i].length; j += 48) {
@@ -566,7 +567,7 @@ class Tab {
         await new Promise((r) => setTimeout(r, 6));
       }
       if (i < lines.length - 1) {
-        this.proc?.write(this.rec.kind === 'agy' ? '\n' : '\\\r');
+        this.proc?.write('\n');
         await new Promise((r) => setTimeout(r, 15));
       }
     }

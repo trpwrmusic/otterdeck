@@ -58,9 +58,23 @@ function resultOf(block: any): ToolResult {
   return { text: clip(text, MAX_RESULT), error: !!block.is_error, images, ...(images && typeof block.tool_use_id === 'string' ? { ref: block.tool_use_id } : {}) };
 }
 
+/**
+ * Claude Code wraps pasted parts of a message in <pasted_content id="…"> tags, also parts of a long
+ * message Otterdeck typed (it arrives fast enough to count as a paste). Show just the words.
+ */
+export function unwrapPaste(s: string) {
+  if (!s.includes('<pasted_content')) return s;
+  // Claude Code frames the part as "\n\n<pasted_content id=…>\n" … "\n</pasted_content id=…>\n\n",
+  // even in the middle of a word; taking exactly that frame away gives back the text as written.
+  return s
+    .replace(/(?:\n\n)?<pasted_content id="[^"]*">\n?/g, '')
+    .replace(/\n?<\/pasted_content(?: id="[^"]*")?>(?:\n\n)?/g, '')
+    .replace(/^\n+|\n+$/g, '');
+}
+
 /** What a user entry says, or null when it's tool output / bookkeeping. */
 function userText(content: unknown): { text: string; images: number } | null {
-  if (typeof content === 'string') return { text: content, images: 0 };
+  if (typeof content === 'string') return { text: unwrapPaste(content), images: 0 };
   if (!Array.isArray(content)) return null;
   let text = '';
   let images = 0;
@@ -69,6 +83,7 @@ function userText(content: unknown): { text: string; images: number } | null {
     else if (b.type === 'image') images++;
     else if (b.type === 'tool_result') return null;
   }
+  text = unwrapPaste(text);
   return text || images ? { text, images } : null;
 }
 
@@ -400,10 +415,11 @@ export class TranscriptTail {
       if (j.operation === 'enqueue') {
         // Task notifications and other machinery queue up too: keep their place (a dequeue names no
         // text and takes the oldest entry), but show only your own words.
-        const mine = !!text.trim() && !/^\s*</.test(text);
+        const words = unwrapPaste(text);
+        const mine = !!words.trim() && !/^\s*</.test(words);
         const id = mine ? 'queue:' + (j.timestamp ?? at) + ':' + this.queue.length : '';
         this.queue.push({ id, text });
-        return mine ? [this.put({ id, k: 'user', text: clip(text, MAX_TEXT), images: 0, at, queued: 'waiting' })] : [];
+        return mine ? [this.put({ id, k: 'user', text: clip(words, MAX_TEXT), images: 0, at, queued: 'waiting' })] : [];
       }
       const idx = text ? this.queue.findIndex((q) => q.text === text) : 0;
       const q = idx >= 0 ? this.queue.splice(idx, 1)[0] : undefined;
@@ -417,7 +433,7 @@ export class TranscriptTail {
     if (j.type === 'attachment' && j.attachment?.type === 'queued_command') {
       const a = j.attachment;
       if (a.commandMode && a.commandMode !== 'prompt') return [];
-      const text = typeof a.prompt === 'string' ? a.prompt : '';
+      const text = typeof a.prompt === 'string' ? unwrapPaste(a.prompt) : '';
       if (!text.trim() || /^\s*</.test(text)) return [];
       const known = [...this.items.values()].some((i) => i.k === 'user' && i.queued && i.text === clip(text, MAX_TEXT));
       if (known) return [];

@@ -33,6 +33,12 @@ type Block =
   | { k: 'agent'; tool: Tool };
 
 /** Groups runs of small steps; edits and the newest task list stand on their own. */
+/** A message's words for comparing: line-break backslashes and spacing don't count. */
+const loose = (s: string) => s.replace(/\\\r?\n/g, '\n').replace(/\s+/g, ' ').trim();
+
+/** Your messages (queued ones too; a queue entry Claude took is replaced by the message) and "!" commands. */
+const countMine = (items: ChatItem[]) => items.filter((i) => (i.k === 'user' && !i.gone) || i.k === 'shell').length;
+
 function toBlocks(items: ChatItem[]): Block[] {
   const lastTodo = [...items].reverse().find((i) => i.k === 'tool' && i.name === 'TodoWrite')?.id;
   const out: Block[] = [];
@@ -126,6 +132,8 @@ export function ChatView({ tab, onShowTerminal }: Props) {
   const [shellMode, setShellMode] = useState(false);
   /** Sent but not yet in the transcript; shown right away. */
   const [pending, setPending] = useState<string[]>([]);
+  /** How many of your messages the transcript had when each pending one was sent. */
+  const pendingBase = useRef(new Map<string, number>());
   const scroller = useRef<HTMLDivElement>(null);
   const imageViewer = useImageViewer(scroller);
   const stick = useRef(true);
@@ -192,16 +200,30 @@ export function ChatView({ tab, onShowTerminal }: Props) {
     };
   }, [tab.id]);
 
-  // Drop optimistic messages once Claude's transcript has them.
+  // Drop optimistic messages once Claude's transcript has them. Claude Code may store a long
+  // message a little differently (spacing, parts marked as pasted, cut off here), so the words are
+  // compared loosely, and a pending message also goes once a newer message of yours shows up.
   useEffect(() => {
     if (!pending.length) return;
-    const sent = new Set(
+    const sent = items.flatMap((i) =>
       // Slash commands (/login, /model …) come back as a note, not as your message.
-      items.flatMap((i) =>
-        i.k === 'user' ? [i.text.trim()] : i.k === 'shell' ? ['!' + i.cmd.trim(), '! ' + i.cmd.trim()] : i.k === 'note' ? [i.text.trim()] : [],
-      ),
+      i.k === 'user' ? [loose(i.text)] : i.k === 'shell' ? [loose('!' + i.cmd)] : i.k === 'note' ? [loose(i.text)] : [],
     );
-    const left = pending.filter((p) => !sent.has(p.trim()));
+    const has = (p: string) => {
+      const w = loose(p);
+      return sent.some((s) => s === w || (s.endsWith('…') && w.startsWith(s.slice(0, -1).trim())));
+    };
+    const mine = countMine(items);
+    let taken = 0;
+    const left = pending.filter((p) => {
+      const base = pendingBase.current.get(p) ?? mine;
+      if (has(p) || mine - base - taken > 0) {
+        taken++;
+        pendingBase.current.delete(p);
+        return false;
+      }
+      return true;
+    });
     if (left.length !== pending.length) setPending(left);
   }, [items, pending]);
 
@@ -275,6 +297,7 @@ export function ChatView({ tab, onShowTerminal }: Props) {
     if (shellMode) {
       if (!words) return;
       const cmd = '!' + words;
+      pendingBase.current.set(cmd, countMine(items));
       setPending((p) => [...p, cmd]);
       setDraft('');
       setShellMode(false);
@@ -293,6 +316,7 @@ export function ChatView({ tab, onShowTerminal }: Props) {
     const text = ready.length
       ? `${words || 'Sieh dir bitte die Anhänge an.'}\n\nAnhänge:\n${ready.map((f) => `- ${f.path}`).join('\n')}`
       : words;
+    pendingBase.current.set(text, countMine(items));
     setPending((p) => [...p, text]);
     setDraft('');
     setFiles([]);
