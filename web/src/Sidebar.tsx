@@ -480,7 +480,7 @@ export function Sidebar(props: Props) {
         {section('Letzte 7 Tage', sections.week, true)}
         {sections.older.length > 0 && (
           <div className="section">
-            <button className="section-title toggle" onClick={() => setShowOlder(!showOlder)}>
+            <button className="section-title section-toggle" onClick={() => setShowOlder(!showOlder)}>
               <ChevronRight size={13} className={showOlder ? 'rot' : ''} /> Älter
               <span className="count">{sections.older.length}</span>
             </button>

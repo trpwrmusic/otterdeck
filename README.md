@@ -32,7 +32,7 @@ Der Server läuft unsichtbar im Hintergrund auf `http://127.0.0.1:4747`, das Fen
 In der Seitenleiste unter **Einstellungen**, gespeichert in `<Datenordner>/settings.json` (`%APPDATA%\Otterdeck` bzw. `~/.local/share/otterdeck`):
 
 - **Rolle:** Arbeitsplatz (mit Fenster) oder Server (ohne Fenster, über Tailscale geöffnet, Claude meldet sich mit einem langlebigen Token an)
-- **Andere Geräte:** Zugang über `tailscale serve`, nur im eigenen Tailnet und nur für das eigene Tailscale-Konto
+- **Andere Geräte:** Zugang über `tailscale serve`, nur im eigenen Tailnet und nur für das eigene Tailscale-Konto. Fehlt Tailscale beim Start, sucht Otterdeck alle 30 Sekunden danach; nach der Installation geht es ohne Neustart weiter. Unter Linux braucht die Freigabe einmal `sudo tailscale set --operator=$USER`, die Handy-Karte sagt das beim Einschalten
 - **Claude Code:** Programm, zusätzliche Startargumente, gemeinsames Gedächtnis aller Projekte
 - **Updates:** Version, nach Updates suchen, mit einem Klick aktualisieren
 - **Erweitert:** Shell, Antigravity, Tailscale-Socket und -Proxy (Userspace), Datenordner

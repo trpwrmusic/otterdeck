@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import type http from 'node:http';
 import { PORT, SERVER_MODE, SETTINGS, which } from './config.ts';
 import type { RemoteView } from '../shared/types.ts';
@@ -9,11 +10,14 @@ import type { RemoteView } from '../shared/types.ts';
 // identity (Tailscale-User-Login). Requests coming that way are accepted only from the owner of this
 // machine; nothing is reachable from the internet (that would be Funnel, which we never turn on).
 
-export const FOUND_TAILSCALE =
+const findTailscale = () =>
   (process.platform === 'win32'
     ? ['C:\\Program Files\\Tailscale\\tailscale.exe', 'C:\\Program Files (x86)\\Tailscale\\tailscale.exe'].find((f) => fs.existsSync(f))
     : ['/usr/bin/tailscale', '/usr/local/bin/tailscale'].find((f) => fs.existsSync(f))) ?? which('tailscale');
-const TAILSCALE = SETTINGS.tailscaleCli || FOUND_TAILSCALE;
+/** Looked for again on every refresh while missing: Tailscale may be installed while Otterdeck runs. */
+let FOUND_TAILSCALE = findTailscale();
+let TAILSCALE = SETTINGS.tailscaleCli || FOUND_TAILSCALE;
+export const foundTailscale = () => FOUND_TAILSCALE ?? null;
 /** A tailscaled running without root has its own socket (e.g. on mc-panel). */
 const SOCKET = SETTINGS.tailscaleSocket ? ['--socket', SETTINGS.tailscaleSocket] : [];
 /** HTTPS port inside the tailnet: 443 on the PC; on a server where 443 is taken (Funnel) e.g. 4747. */
@@ -47,12 +51,16 @@ function run(args: string[], timeout = 8000): Promise<string> {
 /** The tailscale CLI with this machine's socket (apps.ts reads `status` and `serve status` with it). */
 export const tailscaleRun = run;
 /** A tailscale CLI is known, also one set in the settings outside the usual places. */
-export const HAS_TAILSCALE = !!TAILSCALE;
+export const hasTailscale = () => !!TAILSCALE;
 
 const target = 'http://127.0.0.1:' + PORT;
 
 export async function refreshRemote(): Promise<Info> {
-  if (!TAILSCALE) return info;
+  if (!TAILSCALE) {
+    FOUND_TAILSCALE = findTailscale();
+    TAILSCALE = FOUND_TAILSCALE;
+    if (!TAILSCALE) return info;
+  }
   try {
     const st = JSON.parse(await run(['status', '--json']));
     const self = st.Self ?? {};
@@ -86,8 +94,15 @@ export async function setRemote(on: boolean) {
   if (!info.running) throw new Error('Tailscale läuft nicht. Starte Tailscale und melde dich an.');
   // --bg keeps the setting after Otterdeck or the PC restarts; "off" removes exactly this entry.
   // Never Funnel: that would put Otterdeck on the internet.
-  if (on) await run(['serve', '--bg', '--https=' + SERVE_PORT, target], 20_000);
-  else await run(['serve', '--https=' + SERVE_PORT, 'off'], 20_000);
+  try {
+    if (on) await run(['serve', '--bg', '--https=' + SERVE_PORT, target], 20_000);
+    else await run(['serve', '--https=' + SERVE_PORT, 'off'], 20_000);
+  } catch (err) {
+    // Linux: tailscaled runs as root and lets only its operator change serve.
+    if (process.platform !== 'win32' && /access denied|permission|operator/i.test((err as Error).message))
+      throw new Error(`Tailscale erlaubt die Freigabe noch nicht. Einmal im Terminal ausführen: sudo tailscale set --operator=${os.userInfo().username}`);
+    throw err;
+  }
   return refreshRemote();
 }
 

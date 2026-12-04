@@ -20,7 +20,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AppEntry, AppPref, AppsDevice, AppsLocal, AppsView } from '../shared/types.ts';
 import { DATA_DIR, IS_WIN, PORT } from './config.ts';
-import { HAS_TAILSCALE, tailscaleRun } from './remote.ts';
+import { hasTailscale, tailscaleRun } from './remote.ts';
 import { data } from './store.ts';
 import { tailnetFetch } from './tailnet.ts';
 
@@ -90,7 +90,7 @@ interface Peer {
 let tsCache: { at: number; self: Peer | null; peers: Peer[]; tun: boolean } = { at: 0, self: null, peers: [], tun: true };
 
 async function tailnet() {
-  if (!HAS_TAILSCALE && !tsCache.self) return tsCache;
+  if (!hasTailscale() && !tsCache.self) return tsCache;
   if (Date.now() - tsCache.at < 30_000) return tsCache;
   try {
     const st = JSON.parse(await tailscaleRun(['status', '--json']));
@@ -119,7 +119,7 @@ interface ServeEntry {
 
 /** All web entries of `tailscale serve status` (background and foreground sessions). */
 async function serveEntries(): Promise<ServeEntry[]> {
-  if (!HAS_TAILSCALE) return [];
+  if (!hasTailscale()) return [];
   let st: any;
   try {
     st = JSON.parse((await tailscaleRun(['serve', 'status', '--json'])) || '{}');

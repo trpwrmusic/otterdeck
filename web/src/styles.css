@@ -297,7 +297,7 @@ h3 {
   color: var(--faint);
   padding: 0 10px 6px;
 }
-.section-title.toggle:hover {
+.section-title.section-toggle:hover {
   color: var(--muted);
 }
 .section-title svg {

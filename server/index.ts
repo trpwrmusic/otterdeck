@@ -11,7 +11,7 @@ import { AGY_AVAILABLE, FOUND_AGY, agyConversations } from './agy.ts';
 import { laptopView, pollLaptopNow, startLaptopPoll } from './laptop.ts';
 import { models, validModel } from './models.ts';
 import { continuePrompt, exportChat } from './continue.ts';
-import { FOUND_TAILSCALE, isRemote, refreshRemote, remoteAllowed, remoteView, setRemote, trackDevice } from './remote.ts';
+import { foundTailscale, isRemote, refreshRemote, remoteAllowed, remoteView, setRemote, trackDevice } from './remote.ts';
 import { applyChatSort, planChatSort } from './chatSort.ts';
 import { allChats, attachChat, conversations, lastChatAt, listAccounts, slashCommands, suggestions } from './claudeData.ts';
 import { changes, fileDiff, listDir, readFile, safeJoin } from './git.ts';
@@ -182,7 +182,7 @@ function settingsView(): SettingsView {
       claude: ((f) => (fs.existsSync(f) ? f : null))(findClaude()),
       claudeVersion: fs.existsSync(claudeBin()) ? claudeVersion : null,
       shell: FOUND_SHELL,
-      tailscale: FOUND_TAILSCALE ?? null,
+      tailscale: foundTailscale(),
       agy: fs.existsSync(FOUND_AGY) ? FOUND_AGY : null,
       taskDir: FOUND_TASK_DIR,
     },
