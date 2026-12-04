@@ -11,6 +11,7 @@ import { AGY_AVAILABLE, FOUND_AGY, agyConversations } from './agy.ts';
 import { laptopView, pollLaptopNow, startLaptopPoll } from './laptop.ts';
 import { models, validModel } from './models.ts';
 import { continuePrompt, exportChat } from './continue.ts';
+import { setVoiceDevice, setVoiceLanguage, voiceClosed, voiceRequest, voiceView } from './voice.ts';
 import { foundTailscale, isRemote, refreshRemote, remoteAllowed, remoteView, setRemote, trackDevice } from './remote.ts';
 import { applyChatSort, planChatSort } from './chatSort.ts';
 import { allChats, attachChat, conversations, lastChatAt, listAccounts, slashCommands, suggestions } from './claudeData.ts';
@@ -655,6 +656,28 @@ const server = http.createServer(async (req, res) => {
       events.emit('change');
       return json(res, 200, remoteView());
     }
+    if (url.pathname === '/api/voice' && method === 'GET') {
+      return json(res, 200, await voiceView(!isRemote(req)));
+    }
+    if (url.pathname === '/api/voice/language' && method === 'POST') {
+      const body = await readBody(req);
+      try {
+        setVoiceLanguage(String(body.language ?? ''));
+      } catch (err) {
+        return json(res, 400, { error: (err as Error).message });
+      }
+      return json(res, 200, await voiceView(!isRemote(req)));
+    }
+    if (url.pathname === '/api/voice/device' && method === 'POST') {
+      if (isRemote(req)) return json(res, 403, { error: 'Das Mikrofon des PCs lässt sich nur am PC wählen.' });
+      const body = await readBody(req);
+      try {
+        await setVoiceDevice(String(body.id ?? ''));
+      } catch (err) {
+        return json(res, 400, { error: (err as Error).message });
+      }
+      return json(res, 200, await voiceView(true));
+    }
     if (url.pathname === '/api/restart' && method === 'POST') {
       const body = await readBody(req);
       const cont = typeof body.tab === 'string' && typeof body.prompt === 'string' ? { tab: body.tab, prompt: body.prompt } : undefined;
@@ -1187,6 +1210,7 @@ server.on('upgrade', (req, socket, head) => {
       const tab = tabs.get(url.searchParams.get('tab') ?? '');
       if (!tab || (tab.rec.kind !== 'claude' && tab.rec.kind !== 'agy')) return ws.close(4404, 'tab');
       tab.attachChat(ws);
+      const remote = isRemote(req);
       ws.on('message', (raw) => {
         let msg: ChatClientMsg;
         try {
@@ -1195,8 +1219,13 @@ server.on('upgrade', (req, socket, head) => {
           return;
         }
         if (msg?.t === 'older' && typeof msg.cursor === 'string') tab.sendOlder(ws, msg.cursor);
+        // Claude Code records with this computer's microphone: only for a window on this computer.
+        if (msg?.t === 'voice' && !remote) voiceRequest(tab, ws, msg.action);
       });
-      ws.on('close', () => tab.detachChat(ws));
+      ws.on('close', () => {
+        voiceClosed(tab, ws);
+        tab.detachChat(ws);
+      });
       return;
     }
     if (url.pathname === '/ws/term') {

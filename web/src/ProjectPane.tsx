@@ -261,7 +261,7 @@ export function ProjectPane({ project, tabs, accounts, usage, remote, isRemote, 
                 </div>
               ) : current && currentMode === 'chat' ? (
                 <div className="doc-card chat-pane" key={`chat-${current.id}`}>
-                  <ChatView tab={current} onShowTerminal={() => setViewOf(current.id, 'terminal')} />
+                  <ChatView tab={current} remote={!!isRemote} onShowTerminal={() => setViewOf(current.id, 'terminal')} />
                 </div>
               ) : current ? (
                 <div className="term-card" key={current.id}>
@@ -464,7 +464,7 @@ export function ProjectPane({ project, tabs, accounts, usage, remote, isRemote, 
               </div>
             ) : current && currentMode === 'chat' ? (
               <div className="doc-card chat-pane" key={`chat-${current.id}`}>
-                <ChatView tab={current} onShowTerminal={() => setViewOf(current.id, 'terminal')} />
+                <ChatView tab={current} remote={!!isRemote} onShowTerminal={() => setViewOf(current.id, 'terminal')} />
               </div>
             ) : current ? (
               <div className="term-card" key={current.id}>

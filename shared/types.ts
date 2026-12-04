@@ -460,7 +460,8 @@ export type ChatServerMsg =
   | { t: 'reset'; items: ChatItem[]; older: string | null }
   | { t: 'upsert'; items: ChatItem[] }
   /** Answer to ChatClientMsg "older": items to put in front, and the next cursor. */
-  | { t: 'older'; items: ChatItem[]; cursor: string | null; asked: string };
+  | { t: 'older'; items: ChatItem[]; cursor: string | null; asked: string }
+  | VoiceServerMsg;
 
 /** Something to type after "/" in the chat box. */
 export interface SlashCommand {
@@ -476,7 +477,30 @@ export interface SlashCommand {
 }
 
 /** Messages from the chat view on /ws/chat */
-export type ChatClientMsg = { t: 'older'; cursor: string };
+export type ChatClientMsg = { t: 'older'; cursor: string } | { t: 'voice'; action: 'start' | 'stop' | 'cancel' };
+
+/** Claude Code's dictation in a tab (on this computer), as the chat window sees it. */
+export type VoiceServerMsg =
+  | { t: 'voice'; state: 'starting' | 'idle' }
+  /** text: what Claude Code has understood so far; level: its meter, 0 to 7 (-1: none shown). */
+  | { t: 'voice'; state: 'listening'; text: string; level: number }
+  | { t: 'voice'; state: 'transcribing'; text: string }
+  | { t: 'voice'; state: 'done'; text: string }
+  | { t: 'voice'; state: 'error'; error: string };
+
+export interface VoiceDevice {
+  id: string;
+  name: string;
+  isDefault: boolean;
+}
+
+export interface VoiceView {
+  /** Dictation language (Claude Code's codes: de, en, …). */
+  language: string;
+  languages: { code: string; label: string }[];
+  /** Microphones of the computer Otterdeck runs on (only for a window on that computer; null otherwise or unknown). */
+  devices: VoiceDevice[] | null;
+}
 
 /** Messages on /ws/events */
 export type EventMsg = { t: 'state'; state: AppState } | { t: 'changes'; projectId: string } | { t: 'toast'; text: string };

@@ -10,6 +10,7 @@ import { AgentTray } from './AgentTray';
 import { LoginCard, PromptCard } from './PromptCard';
 import { formatSize, ModeMenu, type Attachment } from './Composer';
 import { ComposerSheet, ModelMenu } from '../ModelPicker';
+import { useVoice, VoiceBar, VoiceButton, VoiceLive } from './Voice';
 
 type Tool = Extract<ChatItem, { k: 'tool' }>;
 /** Phone-sized window (same breakpoint as responsive.css). */
@@ -119,10 +120,12 @@ function UserText({ text }: { text: string }) {
 
 interface Props {
   tab: TabView;
+  /** This window is not on the computer Otterdeck runs on (phone over Tailscale). */
+  remote?: boolean;
   onShowTerminal: () => void;
 }
 
-export function ChatView({ tab, onShowTerminal }: Props) {
+export function ChatView({ tab, remote = false, onShowTerminal }: Props) {
   const [items, setItems] = useState<ChatItem[]>([]);
   /** A long chat: cursor for the part before what is shown (loaded when you scroll to the top). */
   const [older, setOlder] = useState<string | null>(null);
@@ -151,6 +154,7 @@ export function ChatView({ tab, onShowTerminal }: Props) {
   const slashBox = useRef<HTMLDivElement>(null);
   const [slashSel, setSlashSel] = useState(0);
   const [slashClosed, setSlashClosed] = useState(false);
+  const voiceMsg = useRef<(msg: Extract<ChatServerMsg, { t: 'voice' }>) => void>(() => {});
 
   useEffect(() => {
     // Slash commands are Claude Code's; agy has its own set.
@@ -189,6 +193,7 @@ export function ChatView({ tab, onShowTerminal }: Props) {
       chatWs.current = ws;
       ws.onmessage = (e) => {
         const msg = JSON.parse(e.data) as ChatServerMsg;
+        if (msg.t === 'voice') return voiceMsg.current(msg);
         if (msg.t === 'older') {
           if (msg.asked !== askedOlder.current) return; // from before a reset
           askedOlder.current = null;
@@ -399,6 +404,36 @@ export function ChatView({ tab, onShowTerminal }: Props) {
     }
   };
   const side = btw[tab.id];
+  const voice = useVoice({
+    tab,
+    remote,
+    socket: chatWs,
+    onText: (words, now) => {
+      const next = draft.trim() ? draft.replace(/\s*$/, ' ') + words : words;
+      if (now) void send(next);
+      else {
+        setDraft(next);
+        requestAnimationFrame(() => input.current?.focus());
+      }
+    },
+  });
+  voiceMsg.current = voice.onServer;
+  const listening = voice.state !== 'idle';
+  // While it listens: Enter takes the words and sends, Esc throws them away.
+  useEffect(() => {
+    if (!listening) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        voice.cancel();
+      } else if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        voice.stop(true);
+      }
+    };
+    window.addEventListener('keydown', key, true);
+    return () => window.removeEventListener('keydown', key, true);
+  });
 
   return (
     <div
@@ -596,7 +631,7 @@ export function ChatView({ tab, onShowTerminal }: Props) {
         <AgentTray key={tab.id} items={items} running={running} busy={running || tab.status === 'waiting'} />
         {/* The text gets the full width; attach, model, mode and send sit in one slim row below it. */}
         <div
-          className={`composer${shellMode ? ' shell-mode' : ''}`}
+          className={`composer${shellMode ? ' shell-mode' : ''}${listening ? ' listening' : ''}`}
           onMouseDown={(e) => {
             // A click on the empty parts of the box (around the text, the gap in the row) types.
             const t = e.target as HTMLElement;
@@ -622,13 +657,22 @@ export function ChatView({ tab, onShowTerminal }: Props) {
               ))}
             </div>
           )}
+          {voice.error && (
+            <div className="voice-error" role="alert">
+              <span>{voice.error}</span>
+              <button onClick={voice.clearError} aria-label="Schließen">
+                <X size={13} />
+              </button>
+            </div>
+          )}
+          {listening && <VoiceLive voice={voice} draft={draft} />}
           {suggestion && narrow && (
             <button className="suggest-chip" onClick={() => setDraft(suggestion)} title="Vorschlag von Claude übernehmen">
               <Sparkles size={13} />
               <span>{suggestion}</span>
             </button>
           )}
-          <div className="composer-text">
+          <div className="composer-text" style={listening ? { display: 'none' } : undefined}>
           {shellMode && (
             <span className="shell-bang" title="Shell-Befehl: läuft direkt, Claude liest die Ausgabe mit">
               !
@@ -700,6 +744,9 @@ export function ChatView({ tab, onShowTerminal }: Props) {
             }}
           />
           </div>
+          {listening ? (
+            <VoiceBar voice={voice} />
+          ) : (
           <div className="composer-bar">
           {!shellMode && (
             <button className="round-btn plain" onClick={() => picker.current?.click()} disabled={!alive} title="Dateien oder Bilder hinzufügen" aria-label="Dateien oder Bilder hinzufügen">
@@ -725,6 +772,7 @@ export function ChatView({ tab, onShowTerminal }: Props) {
             </>
           )}
           <span className="composer-gap" />
+          {!shellMode && <VoiceButton voice={voice} disabled={!alive} narrow={narrow} />}
           {running ? (
             <button className="round-btn" onClick={() => api.keyToTab(tab.id, 'stop')} title="Anhalten (Esc)" aria-label="Anhalten">
               <Square size={14} fill="currentColor" />
@@ -741,6 +789,7 @@ export function ChatView({ tab, onShowTerminal }: Props) {
             </button>
           )}
           </div>
+          )}
         </div>
       </div>
     </div>

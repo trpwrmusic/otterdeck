@@ -23,6 +23,7 @@ import type {
   Provider,
   Settings,
   SettingsView,
+  VoiceView,
 } from '../../shared/types';
 
 /** Fires "changes" (detail = projectId) when files in a watched project changed. */
@@ -122,6 +123,9 @@ export const api = {
   sendToTab: (id: string, text: string, lead?: string) => call('POST', `/api/tabs/${id}/send`, { text, lead }),
   commands: (projectId: string, tabId: string) => call<SlashCommand[]>('GET', `/api/projects/${projectId}/commands?tab=${tabId}`),
   btw: (tabId: string, question: string) => call<{ answer: string }>('POST', `/api/tabs/${tabId}/btw`, { question }),
+  voice: () => call<VoiceView>('GET', '/api/voice'),
+  setVoiceLanguage: (language: string) => call<VoiceView>('POST', '/api/voice/language', { language }),
+  setVoiceDevice: (id: string) => call<VoiceView>('POST', '/api/voice/device', { id }),
   typeToTab: (id: string, text: string) => call('POST', `/api/tabs/${id}/type`, { text }),
   uploadUrl: (path: string) => '/api/uploads/file?path=' + encodeURIComponent(path),
   /** A local picture Claude shows (server allows only images in projects, uploads and temp). */

@@ -2222,3 +2222,242 @@
   background: var(--active);
   color: var(--text);
 }
+
+/* ---------- voice input in the chat box ---------- */
+
+.voice {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+/* small handle left of the mic: language and microphone */
+.voice-more {
+  width: 18px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--faint);
+  opacity: 0;
+  transition: opacity 0.15s, background 0.15s, color 0.15s;
+}
+.composer:hover .voice-more,
+.voice-more:focus-visible,
+.voice-more[aria-expanded='true'] {
+  opacity: 1;
+}
+.voice-more:hover,
+.voice-more[aria-expanded='true'] {
+  background: var(--active);
+  color: var(--text);
+}
+.voice-mic {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.composer-bar .voice-menu {
+  left: auto;
+  right: -46px;
+  width: min(300px, calc(100vw - 24px));
+}
+.voice-menu-head {
+  padding: 8px 10px 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--faint);
+}
+.voice-menu .mode-item > svg:last-child {
+  align-self: center;
+  color: var(--faint);
+}
+.voice-menu .mode-item:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.voice-menu .mode-item:disabled:hover {
+  background: none;
+  color: var(--muted);
+}
+.voice-menu-note {
+  padding: 8px 10px 6px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--faint);
+}
+.voice-menu-back {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.voice-menu-back:hover {
+  background: var(--active);
+  color: var(--text);
+}
+.voice-menu-list {
+  max-height: min(320px, 50vh);
+  overflow-y: auto;
+}
+.voice-menu-list .mode-item {
+  align-items: center;
+  padding: 7px 10px;
+}
+.voice-menu-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  color: var(--faint);
+}
+.voice-menu-close:hover {
+  background: var(--active);
+  color: var(--text);
+}
+
+/* listening: the words take the place of the text field */
+.composer.listening,
+.composer.listening:focus-within {
+  border-color: #4a4a50;
+}
+.voice-live {
+  padding: 6px 8px 4px;
+  min-height: 34px;
+  max-height: 240px;
+  overflow-y: auto;
+  font-size: 14.5px;
+  line-height: 22px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.voice-draft {
+  color: var(--muted);
+}
+.voice-words {
+  color: var(--text);
+}
+.voice-hint {
+  color: var(--faint);
+}
+.voice-caret {
+  display: inline-block;
+  width: 2px;
+  height: 17px;
+  margin-left: 2px;
+  vertical-align: -3px;
+  border-radius: 1px;
+  background: var(--text);
+  animation: voice-caret 1s steps(1) infinite;
+}
+@keyframes voice-caret {
+  50% {
+    opacity: 0;
+  }
+}
+.voice-row {
+  gap: 4px;
+}
+.voice-dot {
+  width: 8px;
+  height: 8px;
+  margin: 0 4px 0 10px;
+  border-radius: 50%;
+  background: var(--danger, #e5484d);
+  box-shadow: 0 0 0 0 rgba(229, 72, 77, 0.5);
+  animation: voice-dot 1.6s var(--ease) infinite;
+}
+.voice-dot.busy {
+  background: var(--faint);
+  animation: none;
+}
+@keyframes voice-dot {
+  0% {
+    box-shadow: 0 0 0 0 rgba(229, 72, 77, 0.45);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 7px rgba(229, 72, 77, 0);
+  }
+}
+.voice-status {
+  min-width: 34px;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.voice-bars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 18px;
+  margin: 0 6px 0 2px;
+}
+.voice-bars span {
+  width: 3px;
+  height: 18px;
+  border-radius: 2px;
+  background: var(--muted);
+  transform-origin: center;
+  transition: transform 0.12s linear;
+}
+.voice-by {
+  font-size: 12px;
+  color: var(--faint);
+  white-space: nowrap;
+}
+.voice-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 2px 4px 4px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(229, 72, 77, 0.1);
+  color: #f2a6a8;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.voice-error span {
+  flex: 1;
+}
+.voice-error button {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  color: inherit;
+  opacity: 0.8;
+}
+.voice-error button:hover {
+  opacity: 1;
+  background: rgba(229, 72, 77, 0.16);
+}
+@media (max-width: 760px) {
+  .voice-more {
+    opacity: 1;
+    height: 40px;
+    width: 20px;
+  }
+  .voice-by {
+    display: none;
+  }
+  .voice-live {
+    font-size: 16px;
+    line-height: 24px;
+  }
+}
+@media (hover: none) {
+  .voice-more {
+    opacity: 1;
+  }
+}
