@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { Folder, Search } from 'lucide-react';
 import type { AccountView, Chat, ProjectView } from '../../shared/types';
 import { api, timeAgo } from './api';
-import { ProjectAvatar } from './bits';
+import { ContextMenu, ProjectAvatar, type MenuItem } from './bits';
+import { CardMore, chatMenuItems } from './chatActions';
 import { Glide } from './Glide';
 import { PHONE_QUERY } from './mobile';
 
@@ -12,7 +13,7 @@ const HOME_RE = /^[a-z]:\\users\\[^\\]+$/i;
 
 /** Where a chat ran, in words: the project, "Benutzerordner", or the folder name. */
 export function chatPlace(chat: Chat, projects: ProjectView[]) {
-  const project = chat.projectId ? projects.find((p) => p.id === chat.projectId) ?? null : null;
+  const project = chat.projectId ? (projects.find((p) => p.id === chat.projectId) ?? null) : null;
   if (project) return { project, label: project.displayName };
   if (chat.cwd && HOME_RE.test(chat.cwd)) return { project: null, label: 'Benutzerordner' };
   const name = chat.cwd ? chat.cwd.split('\\').filter(Boolean).pop() : null;
@@ -42,20 +43,38 @@ interface Props {
 export function ChatsPage({ projects, accounts, onOpen, onDragState, reload }: Props) {
   const [chats, setChats] = useState<Chat[] | null>(null);
   const [q, setQ] = useState('');
-  const [onlyLoose, setOnlyLoose] = useState(false);
+  const [filter, setFilter] = useState<'all' | 'loose' | 'archived'>('all');
+  const [changed, setChanged] = useState(0);
+  const [menu, setMenu] = useState<{
+    x: number;
+    y: number;
+    items: MenuItem[];
+  } | null>(null);
+  const archived = filter === 'archived';
 
   useEffect(() => {
     let live = true;
-    api.chats().then((c) => live && setChats(c)).catch(() => live && setChats([]));
+    api
+      .chats(archived)
+      .then((c) => live && setChats(c))
+      .catch(() => live && setChats([]));
     return () => {
       live = false;
     };
-  }, [reload, projects.length]);
+  }, [reload, projects.length, archived, changed]);
+
+  const menuFor = (c: Chat, x: number, y: number) =>
+    setMenu({
+      x,
+      y,
+      items: chatMenuItems(c, archived, () => setChanged((n) => n + 1)),
+    });
 
   const groups = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    const list = (chats ?? []).filter((c) => {
-      if (onlyLoose && c.projectId) return false;
+    // By the last message, so each day heading comes once (the server lists by file date).
+    const list = [...(chats ?? [])].sort((a, b) => b.updatedAt - a.updatedAt).filter((c) => {
+      if (filter === 'loose' && c.projectId) return false;
       const hay = `${c.title} ${chatPlace(c, projects).label}`.toLowerCase();
       return words.every((w) => hay.includes(w));
     });
@@ -66,35 +85,55 @@ export function ChatsPage({ projects, accounts, onOpen, onDragState, reload }: P
       out.at(-1)!.chats.push(c);
     }
     return out;
-  }, [chats, q, onlyLoose, projects]);
+  }, [chats, q, filter, projects]);
 
-  const accountLabel = (dir: string) =>
-    accounts.length > 1 ? accounts.find((a) => a.dir.toLowerCase() === dir.toLowerCase())?.label ?? null : null;
+  const accountLabel = (dir: string) => (accounts.length > 1 ? (accounts.find((a) => a.dir.toLowerCase() === dir.toLowerCase())?.label ?? null) : null);
 
   return (
     <main className="pane chats">
       <div className="chats-inner">
         <h1>Chats</h1>
-        <p className="chats-lead">Zieh einen Chat auf ein Projekt links, um ihn dort fortzusetzen.</p>
+        <p className="chats-lead">
+          {archived
+            ? 'Archivierte Chats siehst du nur hier. Claude Code behält sie, über das Menü holst du sie zurück.'
+            : 'Zieh einen Chat auf ein Projekt links, um ihn dort fortzusetzen. Rechtsklick archiviert oder löscht ihn.'}
+        </p>
 
         <div className="chats-bar">
           <div className="field">
             <Search size={18} className="field-icon" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Chats durchsuchen" spellCheck={false} autoFocus={!window.matchMedia(PHONE_QUERY).matches} />
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Chats durchsuchen"
+              spellCheck={false}
+              autoFocus={!window.matchMedia(PHONE_QUERY).matches}
+            />
           </div>
           <div className="segmented">
-            <Glide selector="button.on" watch={[onlyLoose]} />
-            <button className={!onlyLoose ? 'on' : ''} onClick={() => setOnlyLoose(false)}>
+            <Glide selector="button.on" watch={[filter]} />
+            <button className={filter === 'all' ? 'on' : ''} onClick={() => setFilter('all')}>
               Alle
             </button>
-            <button className={onlyLoose ? 'on' : ''} onClick={() => setOnlyLoose(true)}>
+            <button className={filter === 'loose' ? 'on' : ''} onClick={() => setFilter('loose')}>
               Ohne Projekt
+            </button>
+            <button className={archived ? 'on' : ''} onClick={() => setFilter('archived')}>
+              Archiv
             </button>
           </div>
         </div>
 
         {chats && groups.length === 0 && (
-          <div className="chats-empty">{q ? `Kein Chat passt zu „${q}“.` : 'Alle Chats gehören schon zu einem Projekt.'}</div>
+          <div className="chats-empty">
+            {q
+              ? `Kein Chat passt zu „${q}“.`
+              : archived
+                ? 'Im Archiv liegt kein Chat.'
+                : filter === 'loose'
+                  ? 'Alle Chats gehören schon zu einem Projekt.'
+                  : 'Noch keine Chats.'}
+          </div>
         )}
 
         {groups.map((g) => (
@@ -105,37 +144,40 @@ export function ChatsPage({ projects, accounts, onOpen, onDragState, reload }: P
                 const place = chatPlace(c, projects);
                 const acc = accountLabel(c.account);
                 return (
-                  <button
-                    key={`${c.account}|${c.dir}|${c.sessionId}`}
-                    className="chat-card"
-                    draggable
-                    onDragStart={(e) => {
-                      e.dataTransfer.setData(CHAT_MIME, JSON.stringify(c));
-                      e.dataTransfer.effectAllowed = 'copy';
-                      onDragState(true);
-                    }}
-                    onDragEnd={() => onDragState(false)}
-                    onClick={() => onOpen(c)}
-                    title={c.cwd ?? undefined}
-                  >
-                    <span className="chat-title">{c.title}</span>
-                    <span className="chat-meta">
-                      {place.project ? (
-                        <ProjectAvatar project={place.project} size={18} />
-                      ) : (
-                        <Folder size={14} className="chat-folder" />
-                      )}
-                      <span className="chat-place">{place.label}</span>
-                      {acc && <span className="pill quiet tiny">{acc}</span>}
-                      <span className="chat-time">{timeAgo(c.updatedAt)}</span>
-                    </span>
-                  </button>
+                  <div className="card-wrap" key={`${c.account}|${c.dir}|${c.sessionId}`}>
+                    <button
+                      className="chat-card"
+                      draggable
+                      onDragStart={(e) => {
+                        e.dataTransfer.setData(CHAT_MIME, JSON.stringify(c));
+                        e.dataTransfer.effectAllowed = 'copy';
+                        onDragState(true);
+                      }}
+                      onDragEnd={() => onDragState(false)}
+                      onClick={() => onOpen(c)}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        menuFor(c, e.clientX, e.clientY);
+                      }}
+                      title={c.cwd ?? undefined}
+                    >
+                      <span className="chat-title">{c.title}</span>
+                      <span className="chat-meta">
+                        {place.project ? <ProjectAvatar project={place.project} size={18} /> : <Folder size={14} className="chat-folder" />}
+                        <span className="chat-place">{place.label}</span>
+                        {acc && <span className="pill quiet tiny">{acc}</span>}
+                        <span className="chat-time">{timeAgo(c.updatedAt)}</span>
+                      </span>
+                    </button>
+                    <CardMore onMenu={(x, y) => menuFor(c, x, y)} />
+                  </div>
                 );
               })}
             </div>
           </section>
         ))}
       </div>
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
     </main>
   );
 }

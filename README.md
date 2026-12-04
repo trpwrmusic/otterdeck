@@ -135,6 +135,13 @@ Jeder Claude-Tab lässt sich zwischen **Terminal** und **Chat** umschalten (Kopf
 - Spracheingabe (Mikrofon im Eingabefeld, klicken oder gedrückt halten): In einem Claude-Tab am PC hört Claude Code selbst zu (`/voice`). Otterdeck hält dafür die Leertaste im Terminal des Tabs gedrückt (alle 33 ms ein Leerzeichen, wie eine gehaltene Taste), liest die erkannten Wörter live aus Claudes Eingabefeld, nimmt sie danach mit Strg+U wieder heraus und setzt sie ins Textfeld. Vorher schaltet Otterdeck Voice im Konto ein (`voice: {enabled: true, mode: "hold"}` in `settings.json`, Claude Code liest das nach etwa 2 s neu). Auf dem Handy und in Antigravity-Tabs erkennt der Browser die Sprache (Web Speech API; Chrome schickt den Ton an Google, Safari an Apple). Enter übernimmt und sendet, Esc verwirft.
 - Sprache und Mikrofon wählt das kleine Menü links vom Mikrofon. Die Sprache ist Claude Codes Einstellung `language` in allen Konten (sie gilt dort auch für die Antworten) und für den Browser. Claude Code nimmt immer mit dem Standardmikrofon des Rechners auf; die Auswahl macht das gewählte zum Standard (Windows: `bin/audio-input.ps1`, Linux: `pactl`). Im Browser am PC wird das gewählte Mikrofon an die Erkennung übergeben, wo der Browser das kann.
 
+## Chats archivieren und löschen
+
+Auf der Seite **Chats** und unter „Weitermachen“ hat jeder Chat ein Menü („…“ oder Rechtsklick):
+
+- **Archivieren** blendet den Chat aus: Er fehlt danach auf der Chats-Seite, unter „Weitermachen“ und in der Suche und steht unter Chats → Archiv. Claude Code behält ihn (auch `/resume` findet ihn weiter). Die Liste steht als `archived` in `state.json`.
+- **Löschen** entfernt den Chat endgültig von diesem Gerät, nach einer Rückfrage im Menü: das Transkript in jedem Ordner, in den er kopiert wurde, seinen Ordner mit Subagenten und Werkzeug-Ergebnissen, `session-env` und `file-history`, dazu seine Zeilen in Claudes Eingabeverlauf (`history.jsonl`), in allen Konten. Ein offener Tab mit dem Chat wird vorher geschlossen. Rückgängig machen geht nicht. Antigravity-Chats lassen sich nur archivieren.
+
 Zum Testen von Rückfragen: Testserver mit `OTTER_CLAUDE_ARGS="--permission-mode default"` starten.
 
 ## Neue Versionen

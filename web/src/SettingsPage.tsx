@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { AppWindow, ArrowUpCircle, Check, Copy, FolderOpen, Laptop, Network, RefreshCw, Server, Smartphone, SquareTerminal, TriangleAlert } from 'lucide-react';
 import type { AppState, Settings, SettingsKey, SettingsView } from '../../shared/types';
-import { api, timeAgo } from './api';
+import { api, timeAgo, usePersisted } from './api';
+import { SERVER_CARD_HIDDEN } from './ServerParts';
 import { Glide } from './Glide';
 import { ChatSorter } from './ChatSorter';
 
@@ -124,6 +125,7 @@ export function SettingsPage({ state }: { state: AppState }) {
   const { view, setView, load, save, error, setError, saved } = useSettings();
   const [remoteBusy, setRemoteBusy] = useState(false);
   const [advanced, setAdvanced] = useState(false);
+  const [serverCardHidden, setServerCardHidden] = usePersisted(SERVER_CARD_HIDDEN, false);
 
   // Remote, server and update state live in the app state; reload when it changes.
   useEffect(() => {
@@ -270,6 +272,9 @@ export function SettingsPage({ state }: { state: AppState }) {
               }
             >
               {state.server && <code className="set-value">{state.server.url.replace('https://', '')}</code>}
+            </Row>
+            <Row title="Karte im Seitenbereich" hint="Zeigt in jedem Projekt den Server-Stand und das Eintragen eines Servers.">
+              <Toggle label="Server-Karte zeigen" on={!serverCardHidden} onChange={(on) => setServerCardHidden(!on)} />
             </Row>
           </Group>
         ) : (

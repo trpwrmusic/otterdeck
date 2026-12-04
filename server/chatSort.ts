@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Chat, ChatSortPlan, ChatSortProject } from '../shared/types.ts';
 import { allChats, attachChat, encodeProjectDir } from './claudeData.ts';
+import { isArchived } from './chatArchive.ts';
 import { askClaude } from './claudeOnce.ts';
 import { HOME } from './config.ts';
 import { newId, samePath, type ProjectRecord } from './store.ts';
@@ -93,7 +94,7 @@ async function runClaude(text: string): Promise<any> {
 
 /** Asks Claude for a suggestion. Leaves out what is already sorted, so only changes come back. */
 export async function planChatSort(projects: ProjectRecord[]): Promise<ChatSortPlan> {
-  const chats = allChats(projects, LOOK_AT);
+  const chats = allChats(projects, LOOK_AT, (id) => !isArchived(id));
   if (!chats.length) return { projects: [], parent: SORT_PARENT, looked: 0 };
   const raw = await runClaude(prompt(chats, projects));
   const used = new Set<number>();

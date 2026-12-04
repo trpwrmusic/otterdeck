@@ -1,6 +1,6 @@
 {
   "name": "otterdeck",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Ein Zuhause für deine Claude-Code-Sitzungen, unter Windows und Linux",
   "scripts": {
     "dev": "concurrently -k -n server,web -c auto \"npm:dev:server\" \"npm:dev:web\"",

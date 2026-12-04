@@ -15,6 +15,7 @@ import { setVoiceDevice, setVoiceLanguage, voiceClosed, voiceRequest, voiceView 
 import { foundTailscale, isRemote, refreshRemote, remoteAllowed, remoteView, setRemote, trackDevice } from './remote.ts';
 import { applyChatSort, planChatSort } from './chatSort.ts';
 import { allChats, attachChat, conversations, lastChatAt, listAccounts, slashCommands, suggestions } from './claudeData.ts';
+import { deleteChat, isArchived, setArchived } from './chatArchive.ts';
 import { changes, fileDiff, listDir, readFile, safeJoin } from './git.ts';
 import { imageHeaders, localImage, TEMP_DIR, toolImage } from './images.ts';
 import { writeHookSettings } from './hooks.ts';
@@ -788,22 +789,32 @@ const server = http.createServer(async (req, res) => {
     }
 
     // /api/chats – every recent chat; attach = copy one into a project (and optionally open it)
-    if (url.pathname === '/api/chats' && method === 'GET') return json(res, 200, allChats(data.projects));
-    if (url.pathname === '/api/chats/attach' && method === 'POST') {
+    if (url.pathname === '/api/chats' && method === 'GET') {
+      // ?archived=1: only the archived ones, otherwise everything but them.
+      const only = url.searchParams.get('archived') === '1';
+      return json(res, 200, allChats(data.projects, 200, (id) => isArchived(id) === only));
+    }
+    // Archive (hide) or bring back; delete removes the chat from this computer for good.
+    if (url.pathname === '/api/chats/archive' && method === 'POST') {
       const body = await readBody(req);
-      const p = data.projects.find((x) => x.id === body.projectId);
-      if (!p) return json(res, 400, { error: 'Projekt nicht gefunden.' });
-      const result = attachChat(
-        { account: String(body.account), dir: String(body.dir), sessionId: String(body.sessionId) },
-        p.path,
-      );
-      let tabId: string | null = null;
-      if (body.open) {
-        // Already open in this project? Then just show that tab.
-        const existing = [...tabs.values()].find((t) => t.rec.projectId === p.id && t.rec.claudeSessionId === body.sessionId);
-        tabId = existing ? existing.rec.id : createTab(p.id, 'claude', String(body.sessionId), undefined, String(body.account)).rec.id;
+      setArchived(String(body.sessionId), !!body.archived);
+      return json(res, 200, { ok: true });
+    }
+    if (url.pathname === '/api/chats/delete' && method === 'POST') {
+      const body = await readBody(req);
+      const sessionId = String(body.sessionId);
+      // An open tab with this chat closes first; Windows doesn't delete a file Claude still holds.
+      const open = [...tabs.values()].filter((t) => t.rec.claudeSessionId === sessionId);
+      for (const t of open) closeTab(t.rec.id);
+      if (open.length) await new Promise((r) => setTimeout(r, 1200));
+      try {
+        deleteChat(sessionId);
+        pollLastChats();
+        events.emit('change');
+        return json(res, 200, { ok: true });
+      } catch (err) {
+        return json(res, 400, { error: (err as Error).message });
       }
-      return json(res, 200, { ...result, tabId });
     }
 
     // /api/chats/sort – Claude suggests projects for your recent chats; /apply takes the suggestion.
@@ -1022,7 +1033,13 @@ const server = http.createServer(async (req, res) => {
       }
       if (parts[3] === 'conversations')
         // Claude's and Antigravity's chats of this folder, newest first.
-        return json(res, 200, [...conversations(p.path), ...(AGY_AVAILABLE ? agyConversations(p.path) : [])].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 9));
+        return json(
+          res,
+          200,
+          [...conversations(p.path, 9, (id) => !isArchived(id)), ...(AGY_AVAILABLE ? agyConversations(p.path, 30).filter((c) => !isArchived(c.sessionId)) : [])]
+            .sort((a, b) => b.updatedAt - a.updatedAt)
+            .slice(0, 9),
+        );
       if (parts[3] === 'reveal' && method === 'POST') {
         if (process.platform === 'win32') spawn('explorer.exe', [p.path], { detached: true, stdio: 'ignore' }).unref();
         return json(res, 200, { ok: true });

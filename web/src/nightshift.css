@@ -2229,6 +2229,41 @@
   color: var(--text);
 }
 
+/* a card that can be hidden (server): X on hover, always on touch */
+.usage-head:has(.usage-hide) {
+  justify-content: flex-start;
+  align-items: center;
+}
+.usage-head:has(.usage-hide) .usage-account {
+  margin-left: auto;
+  min-width: 0;
+}
+.usage-hide {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin: -4px -6px -4px 0;
+  border-radius: 7px;
+  color: var(--muted);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.usage-card:hover .usage-hide,
+.usage-hide:focus-visible {
+  opacity: 1;
+}
+.usage-hide:hover {
+  background: var(--active);
+  color: var(--text);
+}
+@media (hover: none) {
+  .usage-hide {
+    opacity: 1;
+  }
+}
+
 /* ---------- voice input in the chat box ---------- */
 
 .voice {
