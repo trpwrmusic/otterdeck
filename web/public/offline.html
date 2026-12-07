@@ -175,26 +175,27 @@
         return n.charAt(0).toUpperCase() + n.slice(1);
       };
       const show = (onServer) => {
-        document.getElementById('title').textContent = 'Verbinde mit ' + name(onServer ? 'server' : 'laptop');
-        document.getElementById('text').textContent =
-          (onServer ? 'Der Server' : 'Der Laptop') + ' antwortet gerade nicht. Läuft Otterdeck dort und ist Tailscale an?';
+        const n = name(onServer ? 'server' : 'laptop');
+        document.getElementById('title').textContent = 'Verbinde mit ' + n;
+        document.getElementById('text').textContent = n + ' antwortet gerade nicht. Läuft Otterdeck dort und ist Tailscale an?';
       };
       show(false);
-      // Links the app left for us: { self, server, laptop } (origins).
+      // Links the app left for us: { self, others: [{ name, url }] } (older apps: { self, server, laptop }).
       caches
         .match('/__otter/links')
         .then((r) => (r ? r.json() : null))
         .then((links) => {
           if (!links) return;
           const onServer = !!links.server && location.origin === new URL(links.server).origin;
-          const other = onServer ? links.laptop : links.server;
           show(onServer);
-          if (other) {
-            const a = document.getElementById('go');
-            a.href = other;
-            a.textContent = onServer ? 'Zum Laptop' : 'Zum Server';
+          const others = links.others ?? [onServer ? { name: 'Laptop', url: links.laptop } : { name: 'Server', url: links.server }].filter((o) => o.url);
+          const go = document.getElementById('go');
+          others.forEach((o, i) => {
+            const a = i === 0 ? go : go.parentNode.insertBefore(go.cloneNode(), go.nextSibling);
+            a.href = o.url;
+            a.textContent = 'Zu ' + o.name;
             a.hidden = false;
-          }
+          });
         })
         .catch(() => {});
       // Back as soon as this Otterdeck answers again (plain fetches pass the service worker).

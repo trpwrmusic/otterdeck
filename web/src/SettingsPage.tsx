@@ -199,8 +199,8 @@ export function SettingsPage({ state }: { state: AppState }) {
             fixed={view.fixed.role}
             hint={
               server
-                ? 'Läuft ohne Fenster und wird über Tailscale geöffnet, vom Handy oder vom Laptop. Claude meldet sich mit einem langlebigen Token an.'
-                : 'Dein Arbeitsrechner mit Otterdeck-Fenster. Aufgaben kannst du an einen Server abgeben.'
+                ? 'Läuft ohne Fenster und wird über Tailscale geöffnet, vom Handy oder von einem anderen Rechner. Claude meldet sich mit einem langlebigen Token an.'
+                : 'Dein Arbeitsrechner mit Otterdeck-Fenster. Aufgaben kannst du an andere Rechner abgeben.'
             }
           >
             <div className="segmented">
@@ -262,45 +262,37 @@ export function SettingsPage({ state }: { state: AppState }) {
           </Row>
         </Group>
 
-        {!server ? (
-          <Group title="Server" icon={<Server size={16} />}>
+        <Group title="Rechner" icon={<Network size={16} />}>
+          {(state.machines ?? []).filter((m) => !m.self).length === 0 ? (
             <Row
-              title="Verbundener Server"
-              hint={
-                state.server
-                  ? state.server.reachable === false
-                    ? 'Gerade nicht erreichbar.'
-                    : state.server.tokenAt
-                      ? `Claude-Anmeldung übertragen ${timeAgo(state.server.tokenAt)}.`
-                      : 'Verbunden. Die Claude-Anmeldung fehlt noch: im Seitenbereich eines Projekts unter „Server“.'
-                  : 'Ein Otterdeck in der Rolle Server, an das du Aufgaben abgibst. Eintragen im Seitenbereich eines Projekts unter „Server“.'
-              }
-            >
-              {state.server && <code className="set-value">{state.server.url.replace('https://', '')}</code>}
-            </Row>
-            <Row title="Karte im Seitenbereich" hint="Zeigt in jedem Projekt den Server-Stand und das Eintragen eines Servers.">
-              <Toggle label="Server-Karte zeigen" on={!serverCardHidden} onChange={(on) => setServerCardHidden(!on)} />
-            </Row>
-          </Group>
-        ) : (
-          <Group title="Laptop" icon={<Laptop size={16} />}>
-            <Row
-              title="Verbundener Laptop"
-              hint={
-                state.laptop
-                  ? state.laptop.online
-                    ? 'Online. Seine Projekte stehen in der Seitenleiste unter „Laptop“.'
-                    : `Offline, zuletzt gesehen ${timeAgo(state.laptop.seenAt)}.`
-                  : 'Meldet sich von selbst, sobald du auf dem Laptop diesen Server einträgst.'
-              }
-            >
-              {state.laptopUrl && <code className="set-value">{state.laptopUrl.replace('https://', '')}</code>}
-            </Row>
-            <Row title="Aufgabenordner" hint="Hier legt der Server abgegebene Aufgaben an." fixed={view.fixed.taskDir}>
-              <Field k="taskDir" view={view} save={save} placeholder={view.found.taskDir} />
-            </Row>
-          </Group>
-        )}
+              title="Andere Rechner"
+              hint="Noch keiner gefunden. Otterdeck sucht im Tailnet nach Geräten deines Kontos, auf denen Otterdeck läuft und im Tailnet freigegeben ist. Einen, der nicht auftaucht, trägst du im Seitenbereich eines Projekts unter „Rechner“ ein."
+            />
+          ) : (
+            (state.machines ?? []).map((m) => (
+              <Row
+                key={m.id}
+                title={m.self ? `${m.name} (dieser)` : m.name}
+                hint={[
+                  m.kind === 'server' ? 'Server' : 'PC',
+                  m.self ? null : m.online === false ? `nicht erreichbar, zuletzt ${timeAgo(m.seenAt)}` : m.online ? 'erreichbar' : 'wird geprüft',
+                  !m.self && !m.takesTasks ? 'älteres Otterdeck, nimmt keine Aufgaben an' : null,
+                  !m.self && m.kind === 'server' && m.takesTasks ? (m.tokenAt ? `Claude-Schlüssel seit ${timeAgo(m.tokenAt)}` : 'Claude-Schlüssel fehlt noch') : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              >
+                {m.url && <code className="set-value">{m.url.replace('https://', '')}</code>}
+              </Row>
+            ))
+          )}
+          <Row title="Aufgabenordner" hint="Hier legt dieser Rechner Aufgaben an, die ein anderer an ihn abgibt." fixed={view.fixed.taskDir}>
+            <Field k="taskDir" view={view} save={save} placeholder={view.found.taskDir} />
+          </Row>
+          <Row title="Karte im Seitenbereich" hint="Zeigt in jedem Projekt, was andere Rechner noch brauchen (etwa den Claude-Schlüssel eines Servers), und das Eintragen eines Rechners.">
+            <Toggle label="Rechner-Karte zeigen" on={!serverCardHidden} onChange={(on) => setServerCardHidden(!on)} />
+          </Row>
+        </Group>
 
         <Group title="Claude Code" icon={<SquareTerminal size={16} />}>
           <Row

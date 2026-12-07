@@ -94,6 +94,8 @@ export interface TabView {
   exitCode: number | null;
   /** When the status last changed (ms). */
   changedAt: number;
+  /** When the conversation last moved: its transcript's time, else the last status change (ms). */
+  activeAt: number;
 }
 
 export interface ProjectView {
@@ -108,7 +110,7 @@ export interface ProjectView {
   lastChat: number | null;
   branch: string | null;
   exists: boolean;
-  /** Group it belongs to, e.g. "Heidehof" for the app and the website (null = on its own). */
+  /** Group it belongs to, e.g. "Bäckerei" for the app and the website (null = on its own). */
   group: string | null;
   /** Account new Claude chats in this project start with (null = default account). Existing chats keep their own. */
   account: string | null;
@@ -118,28 +120,60 @@ export interface ProjectView {
   icon: string | null;
 }
 
-/** A task handed from the laptop to the server, as the laptop sees it. */
+/** A task this Otterdeck handed to another machine, as it sees it. */
 export interface HandoffView {
   id: string;
   projectId: string;
   title: string;
   prompt: string;
   createdAt: number;
-  /** Status of the Claude tab on the server (null = unknown, server not reachable). */
+  /** Status of the Claude tab over there (null = unknown, machine not reachable). */
   status: TabStatus | string | null;
   question: string | null;
   serverTabId: string;
   serverProjectId: string;
+  /** Where it runs. */
+  machineId: string;
+  machineName: string;
+  url: string | null;
 }
 
-/** Laptop: the server tasks can be handed to. */
-export interface ServerView {
-  url: string;
-  /** When the long-lived Claude token was sent (null = not yet). */
+/** A Claude or Antigravity session on another machine. */
+export interface RemoteSession {
+  id: string;
+  projectId: string;
+  /** Project name over there. */
+  project: string;
+  title: string;
+  kind: 'claude' | 'agy';
+  status: string;
+  /** The question while it waits, what it does while it works. */
+  detail: string | null;
+  unseen: boolean;
+}
+
+/**
+ * An Otterdeck in the tailnet: this one (self) or another PC, laptop or server of the same Tailscale
+ * user. Found by itself (machines.ts).
+ */
+export interface MachineView {
+  /** Tailnet host name, e.g. laptop.tail1234.ts.net. */
+  id: string;
+  /** Device name in Tailscale, e.g. "laptop" or "homeserver". */
+  name: string;
+  /** Address of its Otterdeck in the tailnet (null: this one is not published there). */
+  url: string | null;
+  kind: 'pc' | 'server';
+  self: boolean;
+  online: boolean | null;
+  /** Last time it answered. */
+  seenAt: number;
+  /** Takes handed-over tasks (newer Otterdeck). */
+  takesTasks: boolean;
+  /** Server: when the long-lived Claude key was sent there (null = not yet). */
   tokenAt: number | null;
-  reachable: boolean | null;
-  checkedAt: number;
-  handoffs: HandoffView[];
+  /** Its Claude and Antigravity sessions, from its last answer. */
+  sessions: RemoteSession[];
 }
 
 /** Phone access over Tailscale. */
@@ -181,23 +215,6 @@ export interface AccountView {
   effort: string | null;
 }
 
-/** The laptop as the server sees it: online or not, and its projects with their state. */
-export interface LaptopView {
-  url: string;
-  online: boolean | null;
-  checkedAt: number;
-  /** Last time it answered. */
-  seenAt: number;
-  projects: {
-    id: string;
-    name: string;
-    group: string | null;
-    lastUsed: number;
-    tabs: number;
-    attention: 'waiting' | 'working' | 'done' | null;
-  }[];
-}
-
 export interface AppState {
   projects: ProjectView[];
   tabs: TabView[];
@@ -206,16 +223,14 @@ export interface AppState {
   groupIcons: Record<string, string>;
   usage: UsageView[];
   remote: RemoteView;
-  /** Laptop: connected server and the tasks running there (null = none set up). */
-  server: ServerView | null;
+  /** All Otterdecks in the tailnet, this one first; empty while no other one is known. */
+  machines: MachineView[];
+  /** Tasks this Otterdeck handed to another machine and has not taken back yet. */
+  handoffs: HandoffView[];
   /** This Otterdeck is itself a server (Linux, OTTER_SERVER=1). */
   serverMode: boolean;
   /** The Antigravity CLI (agy) is installed: tabs with Google's agent next to Claude. */
   agy: boolean;
-  /** Server mode: where the laptop's Otterdeck is (it tells the server), for "Zum Laptop". */
-  laptopUrl: string | null;
-  /** Server mode: the laptop's projects and whether it is on (null = laptop never reported). */
-  laptop: LaptopView | null;
   /** Path separator and home folder of the machine Otterdeck runs on (folder fields). */
   sep: string;
   home: string;
@@ -233,6 +248,47 @@ export interface AppState {
   release: { latest: string | null; ready: string | null; busy: 'downloading' | 'installing' | null; progress: number | null; error: string | null } | null;
   /** Installed plugins (<data>/plugins), shown in the sidebar. */
   plugins: PluginView[];
+  /** Scheduled runs (Geplante Läufe). */
+  schedules: ScheduleView[];
+}
+
+/** When a schedule runs; every kind is turned into a 5-field cron expression. */
+export interface Rhythm {
+  kind: 'daily' | 'weekdays' | 'weekly' | 'hourly' | 'cron';
+  /** HH:MM for daily, weekdays, weekly. */
+  time?: string;
+  /** 0 = Sonntag … 6 = Samstag (weekly). */
+  weekday?: number;
+  /** Minute of the hour (hourly). */
+  minute?: number;
+  /** Own cron expression (kind cron). */
+  cron?: string;
+}
+
+/** started: run opened a tab · caughtUp: missed run made up after the start · skipped: last run still working · error */
+export interface ScheduleStatus {
+  kind: 'started' | 'caughtUp' | 'manual' | 'skipped' | 'error';
+  note?: string;
+}
+
+export interface ScheduleView {
+  id: string;
+  projectId: string;
+  name: string;
+  prompt: string;
+  rhythm: Rhythm;
+  cron: string;
+  /** The rhythm in words ("Werktags um 08:00"). */
+  label: string;
+  account: string | null;
+  model: string | null;
+  enabled: boolean;
+  nextRunAt: number | null;
+  lastRunAt: number | null;
+  lastTabId: string | null;
+  lastStatus: ScheduleStatus | null;
+  /** The cron expression can't be read. */
+  invalid: string | null;
 }
 
 export interface PluginView {

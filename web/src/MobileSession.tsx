@@ -183,7 +183,7 @@ export function PhoneSessionHead(props: Props) {
           {isAgent(current) && !currentView && (
             <>
               {current.kind === 'claude' && props.canHandoff && (
-                <SheetItem icon={<CloudUpload size={18} />} label="Auf Server abgeben" sub="Claude macht dort weiter" onClick={run(() => props.onHandoff(current))} />
+                <SheetItem icon={<CloudUpload size={18} />} label="Abgeben" sub="Claude macht auf einem anderen Rechner weiter" onClick={run(() => props.onHandoff(current))} />
               )}
               <SheetItem
                 icon={<ArrowRightLeft size={18} />}

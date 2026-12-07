@@ -36,11 +36,14 @@ export function Connecting({
   phone,
   serverMode,
   otherUrl,
+  otherName,
 }: {
   connected: boolean;
   phone: boolean;
   serverMode?: boolean;
+  /** Another Otterdeck that answered last time, offered as a way out. */
   otherUrl?: string | null;
+  otherName?: string | null;
 }) {
   const downFor = useDownFor(connected);
   // Keep the screen mounted for its fade out after the connection is back.
@@ -54,12 +57,12 @@ export function Connecting({
   if (!shown && !visible) return null;
 
   const where = machineName(serverMode);
-  const goLabel = serverMode ? 'Zum Laptop' : 'Zum Server';
+  const goLabel = `Zu ${otherName || 'einem anderen Rechner'}`;
 
   if (!phone)
     return !visible ? null : (
       <div className="offline" role="status">
-        <span>{serverMode ? 'Server nicht erreichbar.' : 'Laptop nicht erreichbar.'} Neuer Versuch läuft …</span>
+        <span>{where} nicht erreichbar. Neuer Versuch läuft …</span>
         {otherUrl && (
           <a className="offline-go" href={otherUrl}>
             {goLabel}
@@ -87,7 +90,7 @@ export function Connecting({
         </div>
         <h1>Verbinde mit {where}</h1>
         <p className={`connecting-explain${explain ? ' on' : ''}`}>
-          {serverMode ? 'Der Server' : 'Der Laptop'} antwortet gerade nicht. Läuft Otterdeck dort und ist Tailscale an?
+          {where} antwortet gerade nicht. Läuft Otterdeck dort und ist Tailscale an?
         </p>
       </div>
       <div className="connecting-actions">

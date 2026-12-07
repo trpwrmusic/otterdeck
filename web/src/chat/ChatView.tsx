@@ -344,6 +344,31 @@ export function ChatView({ tab, remote = false, onShowTerminal }: Props) {
     input.current?.focus();
   };
 
+  // Desktop app: files dropped from the explorer arrive by path (see desktop/src/main.rs).
+  const chatRoot = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onDrop = (e: Event) => {
+      const { paths, x, y } = (e as CustomEvent<{ paths: string[]; x: number; y: number }>).detail;
+      const at = document.elementFromPoint(x, y);
+      if (!alive || !at || !chatRoot.current?.contains(at)) return;
+      for (const p of paths) {
+        const key = `${p}-${Math.random()}`;
+        const name = p.split(/[\\/]/).pop() || 'datei';
+        api
+          .uploadPath(p, true)
+          .then((r) => {
+            if (r.dir) return;
+            const preview = /\.(png|jpe?g|gif|webp)$/i.test(r.path) ? api.uploadUrl(r.path) : null;
+            setFiles((fs) => [...fs, { key, name, size: r.size ?? 0, preview, path: r.path, uploading: false, error: null }]);
+          })
+          .catch((err) => setFiles((fs) => [...fs, { key, name, size: 0, preview: null, path: null, uploading: false, error: (err as Error).message }]));
+      }
+      input.current?.focus();
+    };
+    window.addEventListener('otter:drop-paths', onDrop);
+    return () => window.removeEventListener('otter:drop-paths', onDrop);
+  }, [alive]);
+
   /** Claude Code's suggestion for your next message, while the box is empty (Tab takes it, Enter sends it). */
   const suggestion = !shellMode && !draft && !files.length && tab.kind === 'claude' ? tab.suggestion : null;
 
@@ -437,6 +462,7 @@ export function ChatView({ tab, remote = false, onShowTerminal }: Props) {
 
   return (
     <div
+      ref={chatRoot}
       className={`chat${dropping ? ' dropping' : ''}`}
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes('Files') || !alive) return;

@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRightLeft, CloudUpload, MessageSquare, MoreHorizontal, Orbit, RotateCcw, FileCode2, FileDiff as FileDiffIcon, GitBranch, PanelRight, Plus, Sparkles, SquareTerminal, X } from 'lucide-react';
-import type { AccountView, RemoteView, ServerView, UsageView, CompareMode, Conversation, PluginView, ProjectView, TabView } from '../../shared/types';
+import type { AccountView, MachineView, RemoteView, UsageView, CompareMode, Conversation, PluginView, ProjectView, TabView } from '../../shared/types';
 import { api, timeAgo, usePersisted } from './api';
 import { ContextMenu, Dropdown, Kbd, ProjectAvatar, StatusMark, type MenuItem } from './bits';
 import { CardMore, chatMenuItems } from './chatActions';
 import { ChangesPanel, type PanelFocus } from './ChangesPanel';
 import { UsageCard } from './UsageCard';
 import { RemoteCard } from './RemoteCard';
-import { HandoffDialog, ServerCard } from './ServerParts';
+import { HandoffDialog, MachinesCard, handoffTargets } from './ServerParts';
 import { NewChatButton, ProviderDialog } from './ModelPicker';
 import { COMMENTS_LEAD, DiffView, FileView, formatComments, type ReviewComment } from './DiffView';
 import { TerminalView } from './TerminalView';
@@ -30,7 +30,8 @@ interface Props {
   usage: UsageView[];
   remote?: RemoteView;
   isRemote?: boolean;
-  server?: ServerView | null;
+  /** All Otterdecks in the tailnet (this one first). */
+  machines?: MachineView[];
   serverMode?: boolean;
   /** Antigravity CLI installed. */
   agy?: boolean;
@@ -55,8 +56,9 @@ function tabAttention(t: TabView) {
 const RUNNING = new Set(['starting', 'ready', 'working', 'waiting', 'done']);
 const fileName = (p: string) => p.split('/').pop() ?? p;
 
-export function ProjectPane({ project, tabs, accounts, usage, remote, isRemote, server, serverMode, agy, plugins, panelFocus, onOpenPluginTab, activeTab, onActivate, onHome }: Props) {
+export function ProjectPane({ project, tabs, accounts, usage, remote, isRemote, machines = [], serverMode, agy, plugins, panelFocus, onOpenPluginTab, activeTab, onActivate, onHome }: Props) {
   const [handoffTab, setHandoffTab] = useState<string | null>(null);
+  const targets = handoffTargets(machines);
   const phone = usePhone();
   /** Phone: the changes panel as a full-screen layer instead of the side column. */
   const [phoneChanges, setPhoneChanges] = useState(false);
@@ -202,9 +204,10 @@ export function ProjectPane({ project, tabs, accounts, usage, remote, isRemote, 
             account={(current?.kind === 'claude' ? current.account : null) ?? tabs.find((t) => t.kind === 'claude')?.account ?? project.account}
             accounts={accounts}
             usage={usage}
+            agy={current?.kind === 'agy'}
           />
           {remote && !serverMode && <RemoteCard remote={remote} isRemote={!!isRemote} />}
-          {!serverMode && !isRemote && <ServerCard server={server ?? null} projectId={project.id} onActivate={(id) => setTimeout(() => onActivate(id), 300)} />}
+          {!isRemote && <MachinesCard machines={machines} projectId={project.id} onActivate={(id) => setTimeout(() => onActivate(id), 300)} />}
         </>
       }
     />
@@ -220,7 +223,7 @@ export function ProjectPane({ project, tabs, accounts, usage, remote, isRemote, 
           current={current}
           currentView={currentView}
           mode={currentMode}
-          canHandoff={!!server?.tokenAt && !serverMode}
+          canHandoff={targets.length > 0}
           onBack={() => onHome?.()}
           onActivate={onActivate}
           onNewChat={() => open('claude')}
@@ -237,6 +240,7 @@ export function ProjectPane({ project, tabs, accounts, usage, remote, isRemote, 
               account={(current?.kind === 'claude' ? current.account : null) ?? tabs.find((t) => t.kind === 'claude')?.account ?? project.account}
               accounts={accounts}
               usage={usage}
+              agy={current?.kind === 'agy'}
             />
           }
         />
@@ -275,7 +279,7 @@ export function ProjectPane({ project, tabs, accounts, usage, remote, isRemote, 
           </div>
         </div>
         {continueDialog}
-        {handoffTab && <HandoffDialog tabId={handoffTab} onClose={() => setHandoffTab(null)} />}
+        {handoffTab && <HandoffDialog tabId={handoffTab} machines={machines} onClose={() => setHandoffTab(null)} />}
         {phoneChanges && (
           <PhoneLayer title="Änderungen" onClose={() => setPhoneChanges(false)}>
             {changesPanel(() => setPhoneChanges(false))}
@@ -313,9 +317,13 @@ export function ProjectPane({ project, tabs, accounts, usage, remote, isRemote, 
               </button>
             </div>
           )}
-          {current?.kind === 'claude' && !currentView && server?.tokenAt && !serverMode && (
-            <button className="btn small" onClick={() => setHandoffTab(current.id)} title="Auf Server abgeben: Claude macht dort weiter, du kannst den Laptop zuklappen">
-              <CloudUpload size={15} /> Auf Server
+          {current?.kind === 'claude' && !currentView && targets.length > 0 && (
+            <button
+              className="btn small"
+              onClick={() => setHandoffTab(current.id)}
+              title={`${targets.length === 1 ? `An ${targets[0].name}` : 'An einen anderen Rechner'} abgeben: Claude macht dort weiter, dieser Rechner darf aus`}
+            >
+              <CloudUpload size={15} /> {targets.length === 1 ? `Auf ${targets[0].name}` : 'Abgeben'}
             </button>
           )}
           <button className="btn small" onClick={() => open('shell')} title="Shell öffnen (Strg+Umschalt+^)">
@@ -477,7 +485,7 @@ export function ProjectPane({ project, tabs, accounts, usage, remote, isRemote, 
           </div>
         </div>
 
-        {handoffTab && <HandoffDialog tabId={handoffTab} onClose={() => setHandoffTab(null)} />}
+        {handoffTab && <HandoffDialog tabId={handoffTab} machines={machines} onClose={() => setHandoffTab(null)} />}
         {panelOpen && changesPanel()}
       </div>
     </main>

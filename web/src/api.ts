@@ -24,6 +24,7 @@ import type {
   Settings,
   SettingsView,
   VoiceView,
+  Rhythm,
 } from '../../shared/types';
 
 /** Fires "changes" (detail = projectId) when files in a watched project changed. */
@@ -74,9 +75,11 @@ export const api = {
   appRemove: (id: string) => call('POST', '/api/apps/manual/remove', { id }),
   appShare: (device: string, port: number) => call('POST', '/api/apps/share', { device, port }),
   appUnshare: (device: string, id: string) => call('POST', '/api/apps/unshare', { device, id }),
+  /** Adds an Otterdeck in the tailnet by its address (one that was not found by itself). */
   setServer: (url: string) => call('POST', '/api/server', { url }),
-  connectServer: (projectId: string) => call<{ tabId: string }>('POST', '/api/server/connect', { projectId }),
-  handOff: (tabId: string, prompt: string) => call('POST', `/api/tabs/${tabId}/handoff`, { prompt }),
+  /** Sets up the Claude key on a server machine (a setup-token tab in this project). */
+  connectServer: (projectId: string, machine: string) => call<{ tabId: string }>('POST', '/api/server/connect', { projectId, machine }),
+  handOff: (tabId: string, prompt: string, machine: string) => call('POST', `/api/tabs/${tabId}/handoff`, { prompt, machine }),
   bringBack: (id: string) => call<{ tabId: string | null; conflict: boolean; branch: string }>('POST', '/api/handoffs/return', { id }),
   setRemote: (enabled: boolean) => call('POST', '/api/remote', { enabled }),
   settings: () => call<SettingsView>('GET', '/api/settings'),
@@ -117,6 +120,12 @@ export const api = {
     }),
   folder: (path: string) => call<FolderListing>('GET', `/api/fs/folder?path=${encodeURIComponent(path)}`),
   folderRoots: () => call<FolderRoot[]>('GET', '/api/fs/roots'),
+  schedule: {
+    create: (s: ScheduleInput) => call<{ id: string }>('POST', '/api/schedules', s),
+    update: (id: string, s: Partial<ScheduleInput>) => call<{ id: string }>('PUT', `/api/schedules/${id}`, s),
+    remove: (id: string) => call('DELETE', `/api/schedules/${id}`),
+    run: (id: string) => call<{ tabId: string | null }>('POST', `/api/schedules/${id}/run`),
+  },
   newTab: (
     projectId: string,
     kind: 'claude' | 'agy' | 'shell',
@@ -151,6 +160,9 @@ export const api = {
     if (!res.ok) throw new Error(json.error || res.statusText);
     return json as { path: string; name: string; size: number };
   },
+  /** Something dropped on the desktop window, by path: folders are reported, files copied when asked. */
+  uploadPath: (path: string, copy: boolean) =>
+    call<{ dir: boolean; path: string; name: string; size?: number }>('POST', '/api/uploads/path', { path, copy }),
   choose: (id: string, n: number, text?: string) => call('POST', '/api/tabs/' + id + '/choose', { n, text }),
   keyToTab: (id: string, key: 'allow' | 'deny' | 'stop') => call('POST', `/api/tabs/${id}/key`, { key }),
   loginCode: (id: string, code: string) => call('POST', `/api/tabs/${id}/login`, { code }),
@@ -267,4 +279,14 @@ export function usePersisted<T>(key: string, initial: T) {
     } catch {}
   }, [key, value]);
   return [value, setValue] as const;
+}
+
+export interface ScheduleInput {
+  projectId: string;
+  name: string;
+  prompt: string;
+  rhythm: Rhythm;
+  account: string | null;
+  model: string | null;
+  enabled: boolean;
 }

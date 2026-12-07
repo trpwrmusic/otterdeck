@@ -17,7 +17,8 @@ use std::time::{Duration, Instant};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
-use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri::image::Image;
+use tauri::{AppHandle, DragDropEvent, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 
@@ -141,10 +142,12 @@ fn connect(app: AppHandle, port: u16) {
 
 fn is_local(url: &Url, port: u16) -> bool {
     match url.scheme() {
+        // The splash page while the server starts: http://tauri.localhost on Windows, tauri://localhost elsewhere.
+        _ if url.host_str() == Some("tauri.localhost") => true,
         "http" => matches!(url.host_str(), Some("127.0.0.1") | Some("localhost")) && url.port() == Some(port),
         "tauri" | "about" | "data" | "blob" => true,
-        // The splash page while the server starts.
-        "https" | "http+tauri" => url.host_str() == Some("tauri.localhost"),
+        // The other machine (PC ↔ server) over the tailnet: switching stays in this window.
+        "https" if url.host_str().is_some_and(|h| h.ends_with(".ts.net")) => true,
         _ => false,
     }
 }
@@ -194,6 +197,57 @@ fn log(msg: &str) {
 
 // ---------- tray: what Claude is doing ----------
 
+/** The tray icon with a small orange dot in the corner: someone waits for you. */
+fn badge_icon(base: &Image<'_>) -> Image<'static> {
+    let (w, h) = (base.width(), base.height());
+    let mut rgba = base.rgba().to_vec();
+    let r = (w.min(h) as f32) * 0.22;
+    let (cx, cy) = (w as f32 - r - 0.5, h as f32 - r - 0.5);
+    for y in 0..h {
+        for x in 0..w {
+            let d = ((x as f32 + 0.5 - cx).powi(2) + (y as f32 + 0.5 - cy).powi(2)).sqrt();
+            let i = ((y * w + x) * 4) as usize;
+            if d <= r {
+                rgba[i..i + 4].copy_from_slice(&[255, 122, 26, 255]);
+            } else if d <= r + (r * 0.25).max(1.0) {
+                // A thin clear ring, so the dot stands off the icon.
+                rgba[i + 3] = 0;
+            }
+        }
+    }
+    Image::new_owned(rgba, w, h)
+}
+
+/** "Projekt: Frage", short enough for a menu line. */
+fn short(s: &str, n: usize) -> String {
+    let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    if s.chars().count() <= n { s } else { format!("{}…", s.chars().take(n - 1).collect::<String>().trim_end()) }
+}
+
+fn tray_menu(app: &AppHandle, waiting: &[(String, String)]) -> tauri::Result<Menu<tauri::Wry>> {
+    let menu = Menu::new(app)?;
+    for (id, label) in waiting {
+        menu.append(&MenuItem::with_id(app, format!("tab:{id}"), label, true, None::<&str>)?)?;
+    }
+    if !waiting.is_empty() {
+        menu.append(&PredefinedMenuItem::separator(app)?)?;
+    }
+    menu.append(&MenuItem::with_id(app, "open", "Otterdeck öffnen", true, None::<&str>)?)?;
+    menu.append(&PredefinedMenuItem::separator(app)?)?;
+    menu.append(&MenuItem::with_id(app, "close", "Fenster beenden (Claude arbeitet weiter)", true, None::<&str>)?)?;
+    menu.append(&MenuItem::with_id(app, "stop", "Otterdeck ganz beenden", true, None::<&str>)?)?;
+    Ok(menu)
+}
+
+/** Shows the window and asks the page to open this tab (App.tsx listens for "otter:open-tab"). */
+fn open_tab(app: &AppHandle, id: &str) {
+    show(app);
+    if let Some(w) = app.get_webview_window(WINDOW) {
+        let js = format!("window.dispatchEvent(new CustomEvent('otter:open-tab', {{ detail: {} }}))", serde_json::to_string(id).unwrap());
+        let _ = w.eval(&js);
+    }
+}
+
 #[derive(Default, Clone, PartialEq)]
 struct Pulse {
     waiting: usize,
@@ -221,6 +275,9 @@ fn watch(app: AppHandle, port: u16, focused: Arc<AtomicBool>) {
         let mut last = Pulse::default();
         let mut seen_waiting: std::collections::HashSet<String> = Default::default();
         let mut first = true;
+        let mut listed: Vec<(String, String)> = vec![];
+        let normal = app.default_window_icon().cloned();
+        let badged = normal.as_ref().map(badge_icon);
         loop {
             std::thread::sleep(Duration::from_secs(3));
             let Some(state) = get(&format!("http://127.0.0.1:{port}/api/state"), 2000) else { continue };
@@ -229,19 +286,21 @@ fn watch(app: AppHandle, port: u16, focused: Arc<AtomicBool>) {
             let status = |t: &serde_json::Value| t.get("status").and_then(|s| s.as_str()).unwrap_or("").to_string();
             let mut pulse = Pulse::default();
             let mut now_waiting = std::collections::HashSet::new();
+            let mut waiting_list: Vec<(String, String)> = vec![];
             for t in &tabs {
                 match status(t).as_str() {
                     "waiting" => {
                         pulse.waiting += 1;
                         let id = t.get("id").and_then(|i| i.as_str()).unwrap_or("").to_string();
+                        let project = t.get("projectId").and_then(|p| p.as_str()).and_then(|pid| {
+                            projects.iter().find(|p| p.get("id").and_then(|i| i.as_str()) == Some(pid))
+                        });
+                        let name = project.and_then(|p| p.get("displayName")).and_then(|n| n.as_str()).unwrap_or("Claude");
+                        let question = t.get("question").and_then(|q| q.as_str()).unwrap_or("Wartet auf dich");
                         if !first && !seen_waiting.contains(&id) && !focused.load(Ordering::Relaxed) {
-                            let project = t.get("projectId").and_then(|p| p.as_str()).and_then(|pid| {
-                                projects.iter().find(|p| p.get("id").and_then(|i| i.as_str()) == Some(pid))
-                            });
-                            let name = project.and_then(|p| p.get("displayName")).and_then(|n| n.as_str()).unwrap_or("Claude");
-                            let question = t.get("question").and_then(|q| q.as_str()).unwrap_or("Wartet auf dich");
                             let _ = app.notification().builder().title(format!("{name} wartet")).body(question).show();
                         }
+                        waiting_list.push((id.clone(), format!("{}: {}", short(name, 30), short(question, 50))));
                         now_waiting.insert(id);
                     }
                     "working" => pulse.working += 1,
@@ -251,6 +310,18 @@ fn watch(app: AppHandle, port: u16, focused: Arc<AtomicBool>) {
             }
             seen_waiting = now_waiting;
             first = false;
+            if waiting_list != listed {
+                if let Some(tray) = app.tray_by_id("otterdeck") {
+                    if let Ok(menu) = tray_menu(&app, &waiting_list) {
+                        let _ = tray.set_menu(Some(menu));
+                    }
+                    if waiting_list.is_empty() != listed.is_empty() {
+                        let icon = if waiting_list.is_empty() { normal.clone() } else { badged.clone() };
+                        let _ = tray.set_icon(icon);
+                    }
+                }
+                listed = waiting_list;
+            }
             if pulse != last {
                 if let Some(tray) = app.tray_by_id("otterdeck") {
                     let _ = tray.set_tooltip(Some(tooltip(&pulse)));
@@ -262,10 +333,7 @@ fn watch(app: AppHandle, port: u16, focused: Arc<AtomicBool>) {
 }
 
 fn build_tray(app: &AppHandle, port: u16) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "Otterdeck öffnen", true, None::<&str>)?;
-    let close = MenuItem::with_id(app, "close", "Fenster beenden (Claude arbeitet weiter)", true, None::<&str>)?;
-    let stop = MenuItem::with_id(app, "stop", "Otterdeck ganz beenden", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &PredefinedMenuItem::separator(app)?, &close, &stop])?;
+    let menu = tray_menu(app, &[])?;
     TrayIconBuilder::with_id("otterdeck")
         .icon(app.default_window_icon().cloned().expect("icon"))
         .tooltip("Otterdeck")
@@ -282,7 +350,11 @@ fn build_tray(app: &AppHandle, port: u16) -> tauri::Result<()> {
                     .call();
                 app.exit(0);
             }
-            _ => {}
+            id => {
+                if let Some(tab) = id.strip_prefix("tab:") {
+                    open_tab(app, tab);
+                }
+            }
         })
         .on_tray_icon_event(|tray, e| {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
@@ -318,6 +390,20 @@ fn main() {
                 let _ = w.hide();
             }
             WindowEvent::Focused(f) => focus_flag.store(*f, Ordering::Relaxed),
+            // Files and folders from the explorer: the native handler has their full paths (an
+            // HTML5 drop has none), so they go to the page as an event; ChatView attaches files,
+            // App offers folders as projects.
+            WindowEvent::DragDrop(DragDropEvent::Drop { paths, position }) => {
+                let scale = w.scale_factor().unwrap_or(1.0);
+                let detail = serde_json::json!({
+                    "paths": paths.iter().map(|p| p.to_string_lossy().to_string()).collect::<Vec<_>>(),
+                    "x": position.x / scale,
+                    "y": position.y / scale,
+                });
+                if let Some(win) = w.app_handle().get_webview_window(WINDOW) {
+                    let _ = win.eval(&format!("window.dispatchEvent(new CustomEvent('otter:drop-paths', {{ detail: {detail} }}))"));
+                }
+            }
             _ => {}
         })
         .run(tauri::generate_context!())

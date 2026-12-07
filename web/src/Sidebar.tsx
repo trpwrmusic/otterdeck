@@ -1,10 +1,10 @@
 import { useRef, useState, type DragEvent, type MouseEvent } from 'react';
-import { AppWindow, ArrowUpCircle, ArrowUpRight, BellRing, ChevronRight, Laptop, MessageCircle, MessagesSquare, Server, Settings, Pin, Plus, RefreshCw, Search, X } from 'lucide-react';
+import { AppWindow, CalendarClock, ArrowUpCircle, BellRing, ChevronRight, LayoutGrid, Laptop, MessageCircle, MessagesSquare, Server, Settings, Pin, Plus, RefreshCw, Search, X } from 'lucide-react';
 import type { AppState, Chat, ProjectView, TabView } from '../../shared/types';
 
-export type View = 'project' | 'add' | 'chats' | 'apps' | 'settings' | `plugin:${string}`;
+export type View = 'project' | 'add' | 'chats' | 'schedules' | 'apps' | 'settings' | 'board' | `plugin:${string}`;
 import { api, attentionOf, pickImage, usePersisted } from './api';
-import { LaptopSection, ServerTasks } from './ServerParts';
+import { MachineCard } from './ServerParts';
 import { ContextMenu, ProjectAvatar, StatusMark, type MenuItem } from './bits';
 import { CHAT_MIME } from './ChatsPage';
 import { Glide } from './Glide';
@@ -87,7 +87,7 @@ export function sidebarOrder(state: AppState, showOlder: boolean, sort: ActiveSo
   return [...flat(g.pinned), ...flat(g.active), ...flat(g.recent), ...flat(g.week), ...(showOlder ? flat(g.older) : [])];
 }
 
-/** "Heidehof · App" when a project is part of a group. */
+/** "Bäckerei · App" when a project is part of a group. */
 export const fullName = (p: ProjectView) => (p.group ? `${p.group} · ${p.displayName}` : p.displayName);
 
 export function statusLine(p: ProjectView | null, tabs: TabView[]): { text: string; tone: 'accent' | 'normal' | 'quiet' } | null {
@@ -112,6 +112,8 @@ interface Props {
   onAdd: () => void;
   onChats: () => void;
   onApps: () => void;
+  onBoard?: () => void;
+  onSchedules: () => void;
   onSettings: () => void;
   /** A chat card is being dragged; project rows become drop targets. */
   dragging: boolean;
@@ -132,6 +134,18 @@ export function Sidebar(props: Props) {
   const freeAttention = freeProject ? attentionOf(state.tabs.filter((t) => t.projectId === freeProject.id)) : null;
   const working = state.tabs.filter((t) => t.status === 'working').length;
   const done = state.tabs.filter((t) => t.status === 'done' && t.unseen).length;
+  const [toolsOpen, setToolsOpen] = usePersisted('otter.tools.open', false);
+  const nextRun = (() => {
+    const at = Math.min(...(state.schedules ?? []).filter((x) => x.enabled && x.nextRunAt).map((x) => x.nextRunAt as number));
+    if (!Number.isFinite(at)) return null;
+    const d = new Date(at);
+    const time = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    const today = new Date();
+    if (d.toDateString() === today.toDateString()) return time;
+    const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+    if (d.toDateString() === tomorrow.toDateString()) return `morgen ${time}`;
+    return `${d.toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '')} ${time}`;
+  })();
   const adding = view !== 'project';
   const [showOlder, setShowOlder] = usePersisted('otter.showOlder', false);
   /** The notifications card was used or closed once: it doesn't come back (the browser may still say "default"). */
@@ -417,24 +431,7 @@ export function Sidebar(props: Props) {
         </button>
       </div>
 
-      {state.tabs.some((t) => (t.kind === 'claude' || t.kind === 'agy')) && !waiting && !working && !done && <div className="pulse-quiet">Keine Sitzung braucht dich</div>}
-      {(waiting > 0 || working > 0 || done > 0) && (
-        <div className="pulse" aria-label="Sitzungen">
-          <button className={`pulse-chip${waiting ? ' waiting' : ''}`} disabled={!waiting} onClick={() => onJump('waiting')} title="Zur nächsten wartenden Sitzung (Strg+Umschalt+J)">
-            {waiting > 0 && <span className="mark waiting" style={{ width: 8, height: 8 }} />}
-            <b>{waiting}</b> warten
-          </button>
-          <button className="pulse-chip" disabled={!working} onClick={() => onJump('working')} title="Zur nächsten arbeitenden Sitzung">
-            {working > 0 && <span className="mark working" style={{ width: 11, height: 11 }} />}
-            <b>{working}</b> aktiv
-          </button>
-          {done > 0 && (
-            <button className="pulse-chip" onClick={() => onJump('done')} title="Zur nächsten fertigen Sitzung">
-              <b>{done}</b> fertig
-            </button>
-          )}
-        </div>
-      )}
+      <MachineCard state={state} onOpened={(pid, tid) => props.onOpenTab?.(pid, tid)} onBoard={props.onBoard} />
 
       <button className="search" onClick={onPalette}>
         <Search size={14} />
@@ -442,42 +439,89 @@ export function Sidebar(props: Props) {
         <kbd className="kbd">Strg K</kbd>
       </button>
 
-      <div className="nav">
-        <button className={`nav-item${view === 'chats' ? ' on' : ''}`} onClick={onChats}>
-          <MessagesSquare size={16} /> Chats
+      {/* The four places you go to, as tiles with what is going on there. */}
+      <nav className="hub" aria-label="Bereiche">
+        <button className={`hub-tile${view === 'board' ? ' on' : ''}${waiting ? ' waiting' : ''}`} onClick={props.onBoard} title="Alle Sitzungen nach Stand">
+          <span className="hub-top">
+            <LayoutGrid size={17} />
+            {waiting > 0 ? (
+              <span className="hub-meta">
+                <span className="mark waiting" style={{ width: 7, height: 7 }} />
+                {waiting} {waiting === 1 ? 'wartet' : 'warten'}
+              </span>
+            ) : working > 0 ? (
+              <span className="hub-meta">
+                <span className="mark working" style={{ width: 10, height: 10 }} />
+                {working} aktiv
+              </span>
+            ) : done > 0 ? (
+              <span className="hub-meta">{done} fertig</span>
+            ) : null}
+          </span>
+          <span className="hub-label">Tafel</span>
         </button>
-        <button className={`nav-item${view === 'apps' ? ' on' : ''}`} onClick={props.onApps} title="Web-Apps auf deinen Geräten im Tailnet">
-          <AppWindow size={16} /> Apps
+        <button className={`hub-tile${view === 'schedules' ? ' on' : ''}`} onClick={props.onSchedules} title="Geplante Läufe: Claude startet Aufgaben zu festen Zeiten">
+          <span className="hub-top">
+            <CalendarClock size={17} />
+            {nextRun && <span className="hub-meta">{nextRun}</span>}
+          </span>
+          <span className="hub-label">Geplant</span>
+        </button>
+        <button className={`hub-tile${view === 'chats' ? ' on' : ''}`} onClick={onChats} title="Alle Gespräche aller Projekte">
+          <span className="hub-top">
+            <MessagesSquare size={17} />
+          </span>
+          <span className="hub-label">Chats</span>
         </button>
         <button
-          className={`nav-item${freeProject && selectedId === freeProject.id && view === 'project' ? ' on' : ''}`}
+          className={`hub-tile${freeProject && selectedId === freeProject.id && view === 'project' ? ' on' : ''}`}
           onClick={() => (freeProject ? onSelect(freeProject.id) : api.freeChats().then(({ id }) => onSelect(id)))}
           title="Chats ohne Projekt, in deinem Benutzerordner"
         >
-          <MessageCircle size={16} /> Freie Chats
-          {freeAttention && <StatusMark attention={freeAttention} size={12} />}
+          <span className="hub-top">
+            <MessageCircle size={17} />
+            {freeAttention && <StatusMark attention={freeAttention} size={10} />}
+          </span>
+          <span className="hub-label">Freie Chats</span>
         </button>
-        {(state.serverMode ? state.laptopUrl : state.server?.url) && (
-          <a className="nav-item nav-link" href={(state.serverMode ? state.laptopUrl : state.server?.url) ?? '#'}>
-            {state.serverMode ? <Laptop size={16} /> : <Server size={16} />} {state.serverMode ? 'Zum Laptop' : 'Zum Server'}
-            <ArrowUpRight size={13} className="nav-link-go" />
-          </a>
-        )}
-        {(state.plugins ?? []).map((p) => (
-          <button
-            key={p.id}
-            className={`nav-item${view === `plugin:${p.id}` ? ' on' : ''}${p.error ? ' broken' : ''}`}
-            onClick={() => props.onPlugin(p.id)}
-            title={p.error ?? (p.description || p.name)}
-          >
-            <PluginIcon plugin={p} /> {p.name}
-          </button>
-        ))}
-        <button className={`nav-item${view === 'settings' ? ' on' : ''}`} onClick={onSettings}>
-          <Settings size={16} /> Einstellungen
-        </button>
-      </div>
-      <ServerTasks state={state} onOpened={(pid, tid) => props.onOpenTab?.(pid, tid)} />
+      </nav>
+      {(() => {
+        const plugins = state.plugins ?? [];
+        const active = view === 'apps' || view.startsWith('plugin:');
+        const open = toolsOpen || active;
+        return (
+          <div className="section tools">
+            <button className="section-title section-toggle tools-title" onClick={() => setToolsOpen(!open)} aria-expanded={open}>
+              <ChevronRight size={13} className={open ? 'rot' : ''} /> Werkzeuge
+              {!open && (
+                <span className="tools-peek" aria-hidden="true">
+                  <AppWindow size={13} />
+                  {plugins.slice(0, 5).map((p) => (
+                    <PluginIcon key={p.id} plugin={p} size={13} />
+                  ))}
+                </span>
+              )}
+            </button>
+            {open && (
+              <div className="nav">
+                <button className={`nav-item${view === 'apps' ? ' on' : ''}`} onClick={props.onApps} title="Web-Apps auf deinen Geräten im Tailnet">
+                  <AppWindow size={16} /> Apps
+                </button>
+                {plugins.map((p) => (
+                  <button
+                    key={p.id}
+                    className={`nav-item${view === `plugin:${p.id}` ? ' on' : ''}${p.error ? ' broken' : ''}`}
+                    onClick={() => props.onPlugin(p.id)}
+                    title={p.error ?? (p.description || p.name)}
+                  >
+                    <PluginIcon plugin={p} /> {p.name}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       <div className={`sidebar-scroll${dragging ? ' dragging' : ''}${movingProject ? ' moving-project' : ''}`}>
         <Glide
@@ -491,7 +535,6 @@ export function Sidebar(props: Props) {
             <Plus size={16} /> Erstes Projekt hinzufügen
           </button>
         )}
-        <LaptopSection state={state} />
         {section('Angepinnt', sections.pinned, false, !sections.active.length)}
         {section('Aktiv', sections.active, false, true)}
         {foldSection('recent', 'Letzter Tag', sections.recent)}
@@ -589,6 +632,12 @@ export function Sidebar(props: Props) {
           </button>
         </div>
       )}
+
+      <nav className="sidebar-foot" aria-label="Einstellungen">
+        <button className={`foot-item${view === 'settings' ? ' on' : ''}`} onClick={onSettings}>
+          <Settings size={15} /> Einstellungen
+        </button>
+      </nav>
 
       {peek && !menu && !dragging && !movingProject && <Peek state={state} projectId={peek.id} top={peek.top} />}
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}

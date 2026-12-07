@@ -1,0 +1,235 @@
+/* Tafel: all sessions across projects, in columns by state. */
+
+.pane.board {
+  background: var(--surface);
+  overflow: hidden;
+}
+.board-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.board-inner {
+  width: 100%;
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 5vh 24px 64px;
+}
+.board-head h1 {
+  font-size: 24px;
+  margin: 0;
+}
+.board-lead {
+  color: var(--muted);
+  margin: 4px 0 24px;
+}
+.board-cols {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px;
+  align-items: start;
+}
+.board-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.board-col h2 {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  margin: 0 0 2px;
+}
+.board-count {
+  color: var(--faint);
+  font-weight: 400;
+  margin-left: 4px;
+}
+.board-empty {
+  color: var(--faint);
+  font-size: 13px;
+  margin: 4px 0;
+}
+.board-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  width: 100%;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.25),
+    0 6px 18px rgba(0, 0, 0, 0.18);
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
+}
+.board-card:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    0 2px 4px rgba(0, 0, 0, 0.3),
+    0 10px 26px rgba(0, 0, 0, 0.24);
+}
+.board-card.waiting {
+  background: var(--waiting-tint);
+  box-shadow:
+    0 0 0 1px var(--waiting-line),
+    0 6px 18px rgba(0, 0, 0, 0.18);
+}
+.board-card-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.board-project {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.board-title {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.board-card:not(.unseen) .board-title {
+  font-weight: 500;
+}
+.board-text {
+  color: var(--muted);
+  font-size: 13px;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.board-card.waiting .board-text {
+  color: var(--text);
+}
+.board-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--faint);
+}
+.board-badge {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--active);
+  color: var(--muted);
+}
+.board-time {
+  margin-left: auto;
+}
+
+/* Nothing moves: one quiet line instead of empty columns. */
+.board-calm {
+  color: var(--faint);
+  font-size: 13px;
+  margin: 0 0 8px;
+}
+
+/* Resting sessions: a compact grid across the full width. */
+.board-rest {
+  margin-top: 32px;
+}
+.board-rest:first-child,
+.board-calm + .board-rest {
+  margin-top: 8px;
+}
+.board-rest h2 {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  margin: 0 0 12px;
+}
+.board-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 8px;
+}
+.board-mini {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: background 0.15s ease, transform 0.1s ease;
+}
+.board-mini:hover {
+  background: var(--active);
+}
+.board-mini:active {
+  transform: scale(0.99);
+}
+.board-mini-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.board-mini-title {
+  font-size: 13px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.board-mini-line {
+  font-size: 12px;
+  color: var(--faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The other machine's sessions on the board: rows as compact cards. */
+.board-other .other-row {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: var(--radius-card);
+  background: var(--raised);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+.board-other .other-row:hover {
+  background: var(--active);
+}
+.board-off {
+  margin-left: 8px;
+  font-weight: 400;
+  color: var(--faint);
+}
+
+@media (max-width: 1000px) {
+  .board-cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+@media (max-width: 640px) {
+  .board-cols {
+    grid-template-columns: 1fr !important;
+  }
+  .board-inner {
+    padding: 20px 14px 48px;
+  }
+}

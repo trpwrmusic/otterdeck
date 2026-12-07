@@ -24,6 +24,107 @@
   color: var(--text);
 }
 
+/* The four places as tiles (like Reminders): icon and state on top, name below. */
+.hub {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 2px 12px 12px;
+}
+.hub-tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 11px 9px;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--muted);
+  text-align: left;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  transition: background 0.15s var(--ease), color 0.15s, transform 0.1s;
+}
+.hub-tile:hover {
+  background: var(--hover-raised, #18181b);
+  color: var(--text);
+}
+.hub-tile:active {
+  transform: scale(0.97);
+}
+.hub-tile.on {
+  background: var(--active);
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--control) inset, 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+.hub-tile.waiting {
+  background: var(--waiting-tint);
+}
+.hub-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 18px;
+}
+.hub-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.hub-tile.waiting .hub-meta {
+  color: var(--waiting-ink);
+}
+.hub-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Settings, apps and plugin pages: one quiet row at the foot. */
+.sidebar-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 6px 8px 8px;
+}
+.foot-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: var(--radius-control);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--faint);
+  text-decoration: none;
+  transition: background 0.15s var(--ease), color 0.15s;
+}
+.foot-item:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.foot-item.on {
+  background: var(--active);
+  color: var(--text);
+}
+.foot-item.broken {
+  color: var(--negative);
+}
+.foot-item img,
+.foot-item svg {
+  flex: none;
+}
+
 /* Segmented control: as wide as its options, the active one a white key on a grey track. */
 .segmented {
   position: relative;
@@ -953,4 +1054,306 @@ input.sort-name:focus {
   to {
     transform: translateX(340%);
   }
+}
+
+/* ---------- geplante Läufe ---------- */
+
+.sched-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 22px;
+}
+.sched-card {
+  padding: 14px 16px;
+}
+.sched-card.off {
+  opacity: 0.6;
+}
+.sched-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sched-cron {
+  margin-left: 8px;
+  font-family: var(--code-font);
+  font-size: 11.5px;
+  color: var(--faint);
+}
+.sched-prompt-preview {
+  margin: 10px 0 0 34px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: pre-wrap;
+}
+.sched-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
+  margin: 12px 0 0 34px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.sched-foot strong {
+  font-weight: 500;
+  color: var(--text);
+}
+.sched-last.warn {
+  color: var(--warning, #b7791f);
+}
+.sched-last.bad {
+  color: var(--danger);
+}
+.sched-link {
+  margin-left: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-text);
+  font-size: inherit;
+  cursor: pointer;
+}
+.sched-link:hover {
+  text-decoration: underline;
+}
+.sched-run {
+  margin-left: auto;
+}
+.sched-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+}
+.sched-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sched-field > span {
+  font-size: 13px;
+  font-weight: 500;
+}
+.sched-prompt.set-input {
+  height: auto;
+  padding: 9px 11px;
+  line-height: 1.45;
+  resize: vertical;
+}
+.sched-rhythm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.sched-rhythm > .set-input {
+  width: auto;
+  flex: 0 1 220px;
+}
+.sched-rhythm > .set-input.mono {
+  flex: 1 1 280px;
+}
+.sched-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.sched-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.sched-empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+/* The machine you are on, one line; a tap opens the menu with all your Otterdecks. */
+.machine {
+  margin: 0 0 10px;
+}
+.machine-current {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: calc(100% - 24px);
+  height: 34px;
+  margin: 0 12px;
+  padding: 0 10px 0 8px;
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  transition: background 0.15s var(--ease);
+}
+.machine-current:hover,
+.machine-current.open {
+  background: var(--active);
+}
+.machine-chev {
+  flex: none;
+  color: var(--faint);
+  transition: transform 0.2s var(--ease);
+}
+.machine-current.open .machine-chev {
+  transform: rotate(180deg);
+}
+.machine-item-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  color: var(--muted);
+}
+.machine-item-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+.machine-menu {
+  padding: 4px;
+}
+.machine-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px 0 6px;
+  border-radius: 7px;
+  font-size: 13px;
+  color: var(--text);
+  text-decoration: none;
+  outline: none;
+}
+.machine-item:hover,
+.machine-item:focus-visible {
+  background: var(--hover);
+}
+.machine-item.here {
+  background: var(--active);
+}
+.machine-item.off {
+  color: var(--faint);
+  cursor: default;
+}
+.machine-item.off:hover {
+  background: none;
+}
+.machine-item-state {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+.machine-item-state.waiting {
+  color: var(--waiting-ink);
+}
+.machine-rows {
+  padding: 6px 8px 0;
+}
+.machine-wait {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--waiting-tint);
+  color: var(--waiting-ink);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.machine-more {
+  display: block;
+  margin: 2px 12px 0;
+  padding: 4px 6px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--faint);
+  transition: color 0.15s, background 0.15s;
+}
+.machine-more:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+.other-row {
+  text-decoration: none;
+  color: inherit;
+}
+.other-row.off {
+  opacity: 0.5;
+  cursor: default;
+}
+.handoff-targets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.handoff-target {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 99px;
+  background: var(--hover);
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.handoff-target.on {
+  background: var(--text);
+  color: var(--surface);
+}
+.handoff-target.off {
+  opacity: 0.45;
+  cursor: default;
+}
+.machine-key-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+/* Apps and plugin pages, folded under the tiles; folded, their icons peek out. */
+.tools {
+  /* Same edges as the sections in the list below (its 8px inset, the title's 10px). */
+  margin: 0;
+  padding: 0 8px 6px;
+}
+.tools .nav {
+  padding: 0;
+}
+.section-title.tools-title {
+  display: flex;
+  width: 100%;
+}
+.tools-peek {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--faint);
 }

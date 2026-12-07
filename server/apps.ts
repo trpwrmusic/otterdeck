@@ -534,7 +534,7 @@ const remote = new Map<string, Found>();
 /** Asks the Otterdeck on another device for its apps; finds that Otterdeck first if needed. */
 async function askDevice(peer: Peer): Promise<Found> {
   const had = remote.get(peer.host);
-  const known = [data.server?.url, data.laptopUrl].filter((u): u is string => !!u && new URL(u).hostname === peer.host);
+  const known = [...(data.machines ?? []).map((m) => m.url), data.server?.url, data.laptopUrl].filter((u): u is string => !!u && new URL(u).hostname === peer.host);
   // Look for an Otterdeck again every 10 minutes; one that answered is asked right away.
   const tryUrls =
     had?.url && had.kind !== 'no'

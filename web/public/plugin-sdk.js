@@ -8,6 +8,8 @@
  *   await otter.api(method, path, b)  Otterdeck's own API (same rights as Otterdeck's window)
  *   await otter.claude({ projectId | folder, prompt, lead })   starts Claude in a project (a new folder is
  *                                     added as project) and shows the tab
+ *                                     → { projectId, tabId }
+ *   otter.openTab(projectId, tabId)   shows a project and one of its tabs
  *   otter.toast(text, sub)            a short message in Otterdeck's window
  *
  * In a project's side panel ("panel" in plugin.json) also:
@@ -111,6 +113,8 @@
       post({ otter: 'open-tab', projectId: project.id, tabId: tab?.id ?? null });
       return { projectId: project.id, tabId: tab?.id ?? null };
     },
+    /** Shows a project, and in it a tab (tabId null: its start page). */
+    openTab: (projectId, tabId = null) => post({ otter: 'open-tab', projectId: String(projectId), tabId: tabId == null ? null : String(tabId) }),
     toast: (text, sub) => post({ otter: 'toast', text: String(text), sub: sub === undefined ? undefined : String(sub) }),
   };
   window.otter = otter;
