@@ -2,7 +2,7 @@ import { ArrowUpCircle, ArrowUpRight, BellRing, ChevronDown, Laptop, MessageCirc
 import type { AppState, ProjectView, TabView } from '../../shared/types';
 import { api, attentionOf, timeAgo, usePersisted } from './api';
 import { ProjectAvatar, StatusMark } from './bits';
-import { LaptopSection, ServerTasks } from './ServerParts';
+import { MachineCard } from './ServerParts';
 import { groupProjects, statusLine, type Entry } from './Sidebar';
 
 interface Props {
@@ -50,7 +50,7 @@ export function MobileHome(props: Props) {
   const flat = (list: Entry[]) => list.flatMap((e) => (e.kind === 'project' ? [e.p] : e.projects));
   const main = [...flat(sections.pinned), ...flat(sections.active), ...flat(sections.recent), ...flat(sections.week)];
   const older = flat(sections.older);
-  const other = state.serverMode ? state.laptopUrl : state.server?.url;
+  const others = (state.machines ?? []).filter((m) => !m.self && !!m.url);
 
   const taskCard = (t: TabView) => {
     const p = projectOf(t.projectId);
@@ -161,8 +161,7 @@ export function MobileHome(props: Props) {
 
         {tasks.length > 0 && <section className="m-tasks">{tasks.map(taskCard)}</section>}
 
-        <ServerTasks state={state} onOpened={props.onOpenHandoff} />
-        <LaptopSection state={state} />
+        <MachineCard state={state} onOpened={props.onOpenHandoff} all />
 
         <section className="m-projects">
           <h2>Projekte</h2>
@@ -200,18 +199,18 @@ export function MobileHome(props: Props) {
               {showOlder && older.map(projectRow)}
             </>
           )}
-          {other && (
-            <a className="m-row" href={other}>
-              <span className="m-tile">{state.serverMode ? <Laptop size={19} /> : <Server size={19} />}</span>
+          {others.map((m) => (
+            <a key={m.id} className="m-row" href={m.online === false ? undefined : m.url!}>
+              <span className="m-tile">{m.kind === 'server' ? <Server size={19} /> : <Laptop size={19} />}</span>
               <span className="m-row-text">
-                <span className="m-row-name">{state.serverMode ? 'Zum Laptop' : 'Zum Server'}</span>
-                <span className="m-row-line quiet">{other.replace(/^https?:\/\//, '')}</span>
+                <span className="m-row-name">Zu {m.name}</span>
+                <span className="m-row-line quiet">{m.online === false ? 'gerade nicht erreichbar' : m.url!.replace(/^https?:\/\//, '')}</span>
               </span>
               <span className="m-row-mark">
                 <ArrowUpRight size={16} />
               </span>
             </a>
-          )}
+          ))}
         </section>
 
         {props.notifyPermission === 'default' && state.projects.length > 0 && (

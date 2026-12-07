@@ -48,9 +48,10 @@ const pty: typeof Pty = await import('node-pty')
   });
 import { HOOK_SETTINGS, describePermission, describeTool, shorten } from './hooks.ts';
 import { AGY_BIN, AgyTranscriptTail, agyBusy, agyModeFlag, agyTranscript, agyModelLabel, agyTitle, describeAgyTool, lastConversationFor, parseAgyMode } from './agy.ts';
-import { accountEffort, encodeProjectDir } from './claudeData.ts';
+import { accountEffort, encodeProjectDir, transcriptInfo, lastAssistantText } from './claudeData.ts';
 import { shareMemory } from './memory.ts';
 import { settings } from './settings.ts';
+import { refreshAgyUsage } from './agyUsage.ts';
 import { TranscriptTail } from './transcript.ts';
 import { askClaude, baseEnv, useAccount } from './claudeOnce.ts';
 import { answerFolderTrust, folderTrustYes, parseLogin, parseMode, parsePrompt, parseSetup, promptSummary, readStepCursor, readSuggestion } from './prompt.ts';
@@ -101,6 +102,8 @@ class Tab {
   private detectTimer: NodeJS.Timeout | null = null;
   lastPrompt: string | null = null;
   lastMessage: string | null = null;
+  /** Claude's last reply in full (up to 20 000 characters), for plugins (ctx.tab). */
+  lastAnswer: string | null = null;
   unseen = false;
   exitCode: number | null = null;
   changedAt = Date.now();
@@ -227,6 +230,8 @@ class Tab {
         this.question = null;
         this.unseen = true;
         this.setStatus('done');
+        // The answer used quota: the limits card shows the new state.
+        refreshAgyUsage(changed);
         break;
       }
       default:
@@ -270,7 +275,7 @@ class Tab {
       id: this.rec.id,
       projectId: this.rec.projectId,
       kind: this.rec.kind,
-      title: this.title || (this.rec.kind === 'claude' ? 'Claude' : this.rec.kind === 'agy' ? 'Antigravity' : 'Shell'),
+      title: this.rec.title || this.title || this.savedTitle() || (this.rec.kind === 'claude' ? 'Claude' : this.rec.kind === 'agy' ? 'Antigravity' : 'Shell'),
       status: this.status,
       activity: this.activity,
       question: this.question,
@@ -289,7 +294,54 @@ class Tab {
       account: this.rec.kind === 'claude' ? this.rec.account ?? this.project?.account ?? DEFAULT_CLAUDE_DIR : null,
       exitCode: this.exitCode,
       changedAt: this.changedAt,
+      activeAt: this.lastActive(),
     };
+  }
+
+  private titleRead = false;
+  /**
+   * A tab that hasn't run since the restart knows no title yet; the conversation has one. Read
+   * once, so the sidebar and the board don't show "Claude" forty times.
+   */
+  private savedTitle(): string {
+    if (this.titleRead || !this.agent || !this.rec.claudeSessionId) return '';
+    this.titleRead = true;
+    try {
+      const t = this.rec.kind === 'agy' ? agyTitle(this.rec.claudeSessionId) : transcriptInfo(this.transcriptFile() ?? '').title;
+      if (t && !this.title) this.title = t.replace(/\s+/g, ' ').trim().slice(0, 60);
+    } catch {}
+    return this.title;
+  }
+
+  /** Claude's last reply in full: from the Stop hook, or after a restart from the transcript. */
+  lastReply(): string | null {
+    if (this.lastAnswer) return this.lastAnswer;
+    if (this.rec.kind !== 'claude') return null;
+    try {
+      return lastAssistantText(this.transcriptFile())?.slice(0, 20_000) ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  private activeCache = { at: 0, value: 0 };
+  /**
+   * When the conversation last moved. After a restart every tab changes its status at once, so
+   * the status time says nothing; the transcript's time does (read at most every 30 s).
+   */
+  lastActive(): number {
+    if (!this.agent) return this.changedAt;
+    const now = Date.now();
+    if (now - this.activeCache.at > 30_000) {
+      let value = 0;
+      try {
+        const f = this.transcriptFile();
+        if (f) value = fs.statSync(f).mtimeMs;
+      } catch {}
+      this.activeCache = { at: now, value };
+    }
+    const busy = this.status === 'working' || this.status === 'waiting';
+    return Math.max(this.activeCache.value, busy ? this.changedAt : 0) || this.changedAt;
   }
 
   start(opts: { resume?: string; fresh?: boolean; prompt?: string } = {}) {
@@ -857,7 +909,10 @@ class Tab {
       case 'Stop':
         this.activity = null;
         this.question = null;
-        if (p.last_assistant_message) this.lastMessage = shorten(p.last_assistant_message, 240);
+        if (p.last_assistant_message) {
+          this.lastMessage = shorten(p.last_assistant_message, 240);
+          this.lastAnswer = String(p.last_assistant_message).slice(0, 20_000);
+        }
         this.unseen = true;
         this.setStatus('done');
         break;
@@ -909,7 +964,7 @@ export function createTab(
   resume?: string,
   prompt?: string,
   account?: string,
-  extra: Pick<TabRecord, 'mode' | 'setupToken' | 'model' | 'effort'> = {},
+  extra: Pick<TabRecord, 'mode' | 'setupToken' | 'model' | 'effort' | 'title'> = {},
 ) {
   const rec: TabRecord = { id: newId(), projectId, kind, createdAt: Date.now(), ...extra };
   if (kind === 'claude' && account) rec.account = account;

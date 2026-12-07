@@ -439,3 +439,25 @@ export function lastChatAt(projectPath: string): number | null {
   }
   return newest;
 }
+
+/** Claude's last text reply in a transcript (main conversation, not subagents), or null. */
+export function lastAssistantText(file: string | null): string | null {
+  if (!file || !fs.existsSync(file)) return null;
+  const lines = fs.readFileSync(file, 'utf8').split('\n');
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i];
+    if (!line.includes('"assistant"')) continue;
+    try {
+      const j = JSON.parse(line);
+      if (j.type !== 'assistant' || j.isSidechain) continue;
+      const text = (Array.isArray(j.message?.content) ? j.message.content : [])
+        .filter((b: any) => b.type === 'text' && b.text?.trim())
+        .map((b: any) => b.text.trim())
+        .join('\n\n');
+      if (text) return text;
+    } catch {
+      // incomplete line
+    }
+  }
+  return null;
+}

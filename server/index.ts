@@ -6,9 +6,11 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import type { AppState, ChatClientMsg, EventMsg, FolderEntry, FolderListing, FolderRoot, ProjectView, SettingsView, TermClientMsg } from '../shared/types.ts';
 import { claudeBin, DATA_DIR, DEFAULT_CLAUDE_DIR, DEV, DEV_WEB_PORT, findClaude, FOUND_SHELL, HOOK_TOKEN, HOST, ICON_DIR, PORT, SERVER_MODE, UPLOAD_DIR, WEB_DIST, HOME } from './config.ts';
 import { recordUsage, refreshModelLimits, usageViews } from './usage.ts';
-import { FOUND_TASK_DIR, bringBack, closeTask, connectToken, handOff, pollServer, receiveUpload, resultBundle, resultTranscript, serverInfo, serverView, setServer, startTask, storeToken } from './handoff.ts';
+import { usageHistory } from './usageHistory.ts';
+import { agyUsageView, refreshAgyUsage } from './agyUsage.ts';
+import { FOUND_TASK_DIR, bringBack, closeTask, connectToken, handOff, handoffsView, receiveUpload, resultBundle, resultTranscript, serverInfo, startTask, storeToken } from './handoff.ts';
 import { AGY_AVAILABLE, FOUND_AGY, agyConversations } from './agy.ts';
-import { laptopView, pollLaptopNow, startLaptopPoll } from './laptop.ts';
+import { addMachine, machinesView, startMachines } from './machines.ts';
 import { models, validModel } from './models.ts';
 import { continuePrompt, exportChat } from './continue.ts';
 import { setVoiceDevice, setVoiceLanguage, voiceClosed, voiceRequest, voiceView } from './voice.ts';
@@ -22,6 +24,7 @@ import { imageHeaders, localImage, TEMP_DIR, toolImage } from './images.ts';
 import { writeHookSettings } from './hooks.ts';
 import { shareMemory } from './memory.ts';
 import { data, flush, newId, samePath, save } from './store.ts';
+import { deleteSchedule, runSchedule, scheduleViews, startSchedules, upsertSchedule } from './schedules.ts';
 import { EFFORTS, closeTab, createTab, events, killAll, markSeen, restartTab, resumePending, tabs } from './tabs.ts';
 import { respawn, update, version, watchForUpdates } from './update.ts';
 import { fileEvents, keepWatching } from './watch.ts';
@@ -41,6 +44,7 @@ fileEvents.on('changed', (projectId: string) => {
 // One shared memory for every project (see memory.ts).
 for (const p of data.projects) shareMemory(p.path, p.account || DEFAULT_CLAUDE_DIR);
 resumePending();
+startSchedules();
 
 // ---------- git branch, polled ----------
 
@@ -85,6 +89,11 @@ setInterval(() => (accounts = listAccounts()), 60_000);
 // Its records point at the transcript; title and time follow every 20 s (desktopSync.ts).
 setTimeout(() => syncDesktop(isArchived), 5_000).unref();
 setInterval(() => syncDesktop(isArchived), 20_000).unref();
+// Antigravity quota: once at start, then every 5 minutes while an agy tab is open (and after each of its answers, see tabs.ts).
+setTimeout(() => refreshAgyUsage(() => events.emit('change')), 8_000).unref();
+setInterval(() => {
+  if (data.tabs.some((t) => t.kind === 'agy')) refreshAgyUsage(() => events.emit('change'));
+}, 5 * 60_000).unref();
 
 // ---------- when each project last had a chat ----------
 // The newest transcript in the project's folder, across all accounts. Polled, not watched: cheap stats.
@@ -145,13 +154,12 @@ function state(): AppState {
     tabs: data.tabs.map((r) => tabs.get(r.id)?.view()).filter((t) => !!t),
     accounts,
     groupIcons: { ...(data.groupIcons ?? {}) },
-    usage: usageViews(),
+    usage: [...usageViews(), ...[agyUsageView()].filter((v) => !!v)],
     remote: remoteView(),
-    server: serverView(),
+    machines: machinesView(),
+    handoffs: handoffsView(),
     serverMode: SERVER_MODE,
     agy: AGY_AVAILABLE,
-    laptopUrl: SERVER_MODE ? data.laptopUrl ?? null : null,
-    laptop: laptopView(),
     sep: path.sep,
     home: HOME,
     version: version(),
@@ -160,6 +168,7 @@ function state(): AppState {
     editsOpen: settings().editsOpen,
     release: release(),
     plugins: pluginViews(),
+    schedules: scheduleViews(),
   };
 }
 
@@ -498,6 +507,10 @@ const server = http.createServer(async (req, res) => {
 
     if (url.pathname === '/api/ping') return json(res, 200, { app: 'otterdeck' });
 
+    // Limit history for the sparklines in the limits card (usageHistory.ts)
+    if (url.pathname === '/api/usage/history' && method === 'GET')
+      return json(res, 200, usageHistory(url.searchParams.get('account') ?? '', Number(url.searchParams.get('days')) || 7));
+
     // ---------- apps in the tailnet (apps.ts) ----------
     if (parts[1] === 'apps') {
       try {
@@ -554,15 +567,9 @@ const server = http.createServer(async (req, res) => {
     // ---------- server side of "Auf Server abgeben" (handoff.ts) ----------
     if (url.pathname === '/api/server/info') return json(res, 200, serverInfo());
     if (url.pathname === '/api/server/laptop' && method === 'POST') {
-      if (!SERVER_MODE) return json(res, 400, { error: 'Nur auf dem Server.' });
+      // Older Otterdecks tell the server where they are; it becomes one of the machines (machines.ts).
       const u = String((await readBody(req)).url ?? '').replace(/\/+$/, '');
-      if (!/^https:\/\/[a-z0-9.-]+\.ts\.net(:\d+)?$/i.test(u)) return json(res, 400, { error: 'Keine Tailscale-Adresse.' });
-      if (data.laptopUrl !== u) {
-        data.laptopUrl = u;
-        save();
-        events.emit('change');
-        pollLaptopNow(() => events.emit('change'));
-      }
+      addMachine(u, () => events.emit('change')).catch(() => {});
       return json(res, 200, { ok: true });
     }
     if (url.pathname === '/api/server/token' && method === 'POST') {
@@ -574,8 +581,8 @@ const server = http.createServer(async (req, res) => {
       }
       return json(res, 200, { ok: true });
     }
+    // Every Otterdeck takes handed-over tasks, a PC as well as a server.
     if (url.pathname === '/api/handoff/upload' && method === 'POST') {
-      if (!SERVER_MODE) return json(res, 400, { error: 'Nur auf dem Server.' });
       try {
         const size = await receiveUpload(req, url.searchParams.get('id') ?? '', url.searchParams.get('kind') ?? '');
         return json(res, 200, { ok: true, size });
@@ -584,7 +591,6 @@ const server = http.createServer(async (req, res) => {
       }
     }
     if (url.pathname === '/api/handoff/start' && method === 'POST') {
-      if (!SERVER_MODE) return json(res, 400, { error: 'Nur auf dem Server.' });
       try {
         const r = await startTask(await readBody(req));
         events.emit('change');
@@ -618,12 +624,11 @@ const server = http.createServer(async (req, res) => {
     }
 
 
-    // ---------- laptop side ----------
+    // ---------- handing tasks to other machines ----------
     if (url.pathname === '/api/server' && method === 'POST') {
       try {
-        const info = await setServer(String((await readBody(req)).url ?? ''));
-        events.emit('change');
-        return json(res, 200, info);
+        const m = await addMachine(String((await readBody(req)).url ?? ''), () => events.emit('change'));
+        return json(res, 200, m);
       } catch (err) {
         return json(res, 400, { error: (err as Error).message });
       }
@@ -632,10 +637,15 @@ const server = http.createServer(async (req, res) => {
       const body = await readBody(req);
       const projectId = String(body.projectId ?? data.projects[0]?.id ?? '');
       if (!data.projects.some((p) => p.id === projectId)) return json(res, 400, { error: 'Projekt fehlt.' });
-      const tabId = connectToken(projectId, (err) => {
-        events.emit('change');
-        events.emit('toast', err ? `Server verbinden ging nicht: ${err.message}` : 'Server verbunden. Claude meldet sich dort jetzt mit dem Schlüssel an.');
-      });
+      let tabId: string;
+      try {
+        tabId = connectToken(projectId, String(body.machine ?? ''), (err, name) => {
+          events.emit('change');
+          events.emit('toast', err ? `${name} verbinden ging nicht: ${err.message}` : `${name} verbunden. Claude meldet sich dort jetzt mit dem Schlüssel an.`);
+        });
+      } catch (err) {
+        return json(res, 400, { error: (err as Error).message });
+      }
       return json(res, 200, { tabId });
     }
     if (url.pathname === '/api/handoffs/return' && method === 'POST') {
@@ -774,6 +784,28 @@ const server = http.createServer(async (req, res) => {
       }
       await new Promise((r) => out.end(r));
       return json(res, 200, { path: file, name: original, size });
+    }
+    // /api/uploads/path – something dropped on the desktop app's window, by its full path: a folder
+    // is only reported (it may become a project), a file is copied into the upload folder (copy: true).
+    if (url.pathname === '/api/uploads/path' && method === 'POST') {
+      const body = (await readBody(req)) as { path?: string; copy?: boolean };
+      const src = path.resolve(String(body.path ?? ''));
+      let st: fs.Stats;
+      try {
+        st = fs.statSync(src);
+      } catch {
+        return json(res, 404, { error: 'Nicht gefunden.' });
+      }
+      if (st.isDirectory()) return json(res, 200, { dir: true, path: src, name: path.basename(src) });
+      if (!body.copy) return json(res, 200, { dir: false, path: src, name: path.basename(src) });
+      if (st.size > 30 * 1024 * 1024) return json(res, 413, { error: 'Die Datei ist größer als 30 MB.' });
+      const original = path.basename(src);
+      const safe = original.normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '').slice(-80) || 'datei';
+      const dir = path.join(UPLOAD_DIR, new Date().toISOString().slice(0, 10));
+      fs.mkdirSync(dir, { recursive: true });
+      const file = path.join(dir, `${newId()}-${safe}`);
+      fs.copyFileSync(src, file);
+      return json(res, 200, { dir: false, path: file, name: original, size: st.size });
     }
     if (url.pathname === '/api/uploads/file' && method === 'GET') {
       // Thumbnails of what you attached; only files inside the upload folder.
@@ -1055,6 +1087,28 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
+    // /api/schedules (Geplante Läufe)
+    if (parts[1] === 'schedules') {
+      try {
+        if (!parts[2] && method === 'GET') return json(res, 200, scheduleViews());
+        const withAccount = (body: any) => {
+          // Only accounts that really exist on this computer.
+          if ('account' in body) body.account = accounts.find((a) => typeof body.account === 'string' && a.dir.toLowerCase() === body.account.toLowerCase())?.dir;
+          return body;
+        };
+        if (!parts[2] && method === 'POST') return json(res, 200, { id: upsertSchedule(withAccount(await readBody(req))).id });
+        if (parts[2] && !parts[3] && method === 'PUT') return json(res, 200, { id: upsertSchedule(withAccount(await readBody(req)), parts[2]).id });
+        if (parts[2] && !parts[3] && method === 'DELETE') {
+          deleteSchedule(parts[2]);
+          return json(res, 200, { ok: true });
+        }
+        if (parts[2] && parts[3] === 'run' && method === 'POST') return json(res, 200, { tabId: runSchedule(parts[2], 'manual') });
+      } catch (err) {
+        return json(res, 400, { error: (err as Error).message });
+      }
+      return json(res, 404, { error: 'not found' });
+    }
+
     // /api/tabs
     if (parts[1] === 'tabs' && !parts[2] && method === 'POST') {
       const body = await readBody(req);
@@ -1130,7 +1184,7 @@ const server = http.createServer(async (req, res) => {
       if (parts[3] === 'handoff' && method === 'POST') {
         const body = await readBody(req);
         try {
-          const rec = await handOff(id, String(body.prompt ?? ''), body.gitName, body.gitEmail);
+          const rec = await handOff(id, String(body.prompt ?? ''), body.gitName, body.gitEmail, body.machine ? String(body.machine) : undefined);
           events.emit('change');
           return json(res, 200, rec);
         } catch (err) {
@@ -1295,10 +1349,8 @@ events.on('toast', (text: string) => {
   for (const ws of eventClients) if (ws.readyState === ws.OPEN) ws.send(s);
 });
 
-// Laptop: status of the tasks on the server, for the sidebar.
-setInterval(() => pollServer(() => events.emit('change'), remoteView().url), 10_000).unref();
-pollServer(() => events.emit('change'), remoteView().url);
-startLaptopPoll(() => events.emit('change'));
+// The other Otterdecks in the tailnet and what their sessions do (machines.ts).
+startMachines(() => events.emit('change'));
 
 let pushTimer: NodeJS.Timeout | null = null;
 events.on('change', () => {

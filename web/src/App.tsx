@@ -4,6 +4,7 @@ import type { AppState, Chat, TabView } from '../../shared/types';
 import { api, useAppState, usePersisted } from './api';
 import { AddProject } from './AddProject';
 import { ChatsPage } from './ChatsPage';
+import { SchedulesPage } from './SchedulesPage';
 import { Connecting } from './Connecting';
 import { CommandPalette, type Command } from './CommandPalette';
 import { ProjectPane } from './ProjectPane';
@@ -16,6 +17,7 @@ import { MobileHome } from './MobileHome';
 import { PluginPage } from './PluginPage';
 import type { PanelFocus } from './ChangesPanel';
 import { AppsPage } from './AppsPage';
+import { BoardPage } from './BoardPage';
 import { EditsOpen } from './chat/ToolCard';
 import type { View } from './Sidebar';
 import { IN_DESKTOP } from './api';
@@ -211,6 +213,39 @@ export function App() {
   const openTabRef = useRef(openTab);
   openTabRef.current = openTab;
 
+  // Desktop app: the tray opens a waiting tab (event), or the address carries ?tab=<id>.
+  const tabParam = useRef(new URLSearchParams(location.search).get('tab'));
+  useEffect(() => {
+    if (!state || !tabParam.current) return;
+    openTabRef.current(tabParam.current);
+    tabParam.current = null;
+    const q = new URLSearchParams(location.search);
+    q.delete('tab');
+    history.replaceState(history.state, '', location.pathname + (q.size ? '?' + q : '') + location.hash);
+  }, [state]);
+  useEffect(() => {
+    const onOpen = (e: Event) => openTabRef.current((e as CustomEvent<string>).detail);
+    // Folders dropped on the window (not into a chat) can become projects.
+    const onDrop = async (e: Event) => {
+      const { paths } = (e as CustomEvent<{ paths: string[] }>).detail;
+      for (const p of paths) {
+        const r = await api.uploadPath(p, false).catch(() => null);
+        if (!r?.dir || stateRef.current?.projects.some((x) => x.path === r.path)) continue;
+        if (!confirm(`Ordner „${r.name}“ als Projekt hinzufügen?`)) continue;
+        await api
+          .addProject(r.path)
+          .then((x) => selectProject(x.id))
+          .catch((err) => setToast({ text: 'Projekt nicht hinzugefügt', sub: (err as Error).message }));
+      }
+    };
+    window.addEventListener('otter:open-tab', onOpen);
+    window.addEventListener('otter:drop-paths', onDrop);
+    return () => {
+      window.removeEventListener('otter:open-tab', onOpen);
+      window.removeEventListener('otter:drop-paths', onDrop);
+    };
+  }, [selectProject]);
+
   useEffect(() => {
     if (!state) return;
     const before = prev.current;
@@ -236,17 +271,16 @@ export function App() {
     }
   }, [state, permission]);
 
-  // Where the other Otterdeck is (laptop ↔ server): the service worker keeps it for its offline page.
-  const otherUrl = state ? (state.serverMode ? state.laptopUrl : (state.server?.url ?? null)) : null;
+  // Where the other Otterdecks are: the service worker keeps them for its offline page, and the note
+  // about a lost connection offers one that answers.
+  const others = state ? (state.machines ?? []).filter((m) => !m.self && !!m.url) : [];
+  const fallback = others.find((m) => m.online) ?? null;
+  const othersKey = JSON.stringify(others.map((m) => [m.name, m.url]));
   useEffect(() => {
-    if (!state || !('serviceWorker' in navigator)) return;
-    const links = {
-      self: location.origin,
-      server: state.serverMode ? (state.remote?.url ?? location.origin) : (state.server?.url ?? null),
-      laptop: state.serverMode ? state.laptopUrl : (state.remote?.url ?? null),
-    };
+    if (!othersKey || !('serviceWorker' in navigator)) return;
+    const links = { self: location.origin, others: (JSON.parse(othersKey) as string[][]).map(([name, url]) => ({ name, url })) };
     navigator.serviceWorker.ready.then((reg) => reg.active?.postMessage({ type: 'links', links })).catch(() => {});
-  }, [state?.serverMode, state?.laptopUrl, state?.server?.url, state?.remote?.url]);
+  }, [othersKey]);
 
   useEffect(() => {
     if ('serviceWorker' in navigator) {
@@ -362,7 +396,9 @@ export function App() {
       });
     list.push(
       { id: 'a:chats', group: 'Aktionen', title: 'Alle Chats durchsuchen', run: () => setView('chats') },
+      { id: 'a:schedules', group: 'Aktionen', title: 'Geplante Läufe', run: () => setView('schedules') },
       { id: 'a:apps', group: 'Aktionen', title: 'Apps im Tailnet', run: () => setView('apps') },
+      { id: 'a:board', group: 'Aktionen', title: 'Tafel: alle Sitzungen', run: () => setView('board') },
       { id: 'a:add', group: 'Aktionen', title: 'Projekt hinzufügen', run: () => setView('add') },
       { id: 'a:settings', group: 'Aktionen', title: 'Einstellungen', run: () => setView('settings') },
       ...(state!.plugins ?? []).map((p) => ({ id: `plugin:${p.id}`, group: 'Aktionen' as const, title: p.name, run: () => setView(`plugin:${p.id}`) })),
@@ -409,6 +445,8 @@ export function App() {
             onAdd={() => setView('add')}
             onChats={() => setView('chats')}
             onApps={() => setView('apps')}
+            onBoard={() => setView('board')}
+            onSchedules={() => setView('schedules')}
             onSettings={() => setView('settings')}
             onPlugin={(id) => setView(`plugin:${id}`)}
             dragging={dragging}
@@ -447,10 +485,14 @@ export function App() {
           />
         ) : view === 'settings' ? (
           <SettingsPage state={state} />
+        ) : view === 'board' ? (
+          <BoardPage state={state} onOpenTab={openTab} />
         ) : view === 'apps' ? (
           <AppsPage state={state} phone={phone} onOpenProject={selectProject} onToast={showPluginToast} />
         ) : view.startsWith('plugin:') && (state.plugins ?? []).some((p) => `plugin:${p.id}` === view) ? (
           <PluginPage plugin={(state.plugins ?? []).find((p) => `plugin:${p.id}` === view)!} onOpenTab={openPluginTab} onToast={showPluginToast} />
+        ) : view === 'schedules' ? (
+          <SchedulesPage state={state} onOpenTab={openTab} />
         ) : view === 'chats' ? (
           <ChatsPage
             projects={state.projects}
@@ -488,7 +530,7 @@ export function App() {
             usage={state.usage ?? []}
             remote={state.remote}
             isRemote={!!state.isRemote}
-            server={state.server}
+            machines={state.machines ?? []}
             serverMode={state.serverMode}
             agy={state.agy}
             plugins={panelPlugins}
@@ -543,7 +585,7 @@ export function App() {
             </button>
           </div>
         )}
-        <Connecting connected={connected} phone={phone} serverMode={state.serverMode} otherUrl={otherUrl} />
+        <Connecting connected={connected} phone={phone} serverMode={state.serverMode} otherUrl={fallback?.url ?? null} otherName={fallback?.name ?? null} />
       </div>
     </EditsOpen.Provider>
   );

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { askControl, claudeEnv } from './claudeOnce.ts';
 import { DATA_DIR } from './config.ts';
+import { recordHistory } from './usageHistory.ts';
 import type { UsageView, UsageWindow } from '../shared/types.ts';
 
 // Plan usage limits per account, as Claude Code reports them to its status line (hook/otter-status.mjs).
@@ -59,6 +60,7 @@ export function recordUsage(account: string, raw: any) {
   store[accountKey(account)] = next;
   // Write at most every few seconds' worth of change: the status line runs often.
   if (!prev || JSON.stringify(prev.windows) !== JSON.stringify(windows)) {
+    recordHistory(account, windows);
     try {
       fs.writeFileSync(FILE, JSON.stringify(store, null, 2));
     } catch {}
@@ -95,6 +97,7 @@ export function refreshModelLimits(account: string, onChange: () => void) {
       const changed = JSON.stringify(scoped[k]?.windows ?? []) !== JSON.stringify(windows);
       scoped[k] = { at: Date.now(), windows };
       if (!changed) return;
+      recordHistory(account, windows);
       try {
         fs.writeFileSync(SCOPED_FILE, JSON.stringify(scoped, null, 2));
       } catch {}

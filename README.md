@@ -77,12 +77,26 @@ Zwei optionale Einträge in `plugin.json` hängen ein Plugin tiefer in Otterdeck
 - `window.otter` aus `/plugin-sdk.js`:
   - `otter.store.get(key, ersatz)` / `otter.store.set(key, wert)`: JSON-Speicher des Plugins (`<Datenordner>/plugin-data/<id>/`)
   - `otter.server(pfad, { body, method })`: ruft `server.mjs` auf (`/api/plugins/<id>/x/<pfad>`)
-  - `otter.claude({ projectId, prompt })` oder `otter.claude({ folder, prompt })`: startet Claude in einem Projekt (ein neuer Ordner wird als Projekt hinzugefügt) und zeigt den Tab
+  - `otter.claude({ projectId, prompt })` oder `otter.claude({ folder, prompt })`: startet Claude in einem Projekt (ein neuer Ordner wird als Projekt hinzugefügt), zeigt den Tab und gibt `{ projectId, tabId }` zurück
+  - `otter.openTab(projectId, tabId)`: zeigt ein Projekt und einen seiner Tabs
   - `otter.toast(text)`, `otter.api(methode, pfad, body)` für Otterdecks eigene Schnittstelle
   - im Seitenbereich zusätzlich `otter.project` (ID des Projekts), `otter.focus` (aus dem Suchtreffer) und `await otter.projectInfo()` (`{ id, name, group, path, folder }`)
-- `server.mjs` bekommt `req` (`method`, `path`, `query`, `body`) und `ctx` (`pluginDir`, `dataDir`, `store`, `projects()`) und gibt JSON zurück. `ctx.projects()` liefert Otterdecks Projekte als `{ id, name, group, folder, path }`. Ein Fehler mit `status` (z. B. 409) kommt mit dieser Antwort beim Plugin an. Änderungen an `server.mjs` gelten sofort.
+- `server.mjs` bekommt `req` (`method`, `path`, `query`, `body`) und `ctx` (`pluginDir`, `dataDir`, `store`, `projects()`, `tab(id)`) und gibt JSON zurück. `ctx.projects()` liefert Otterdecks Projekte als `{ id, name, group, folder, path }`. `ctx.tab(id)` sagt, wie es einem Tab geht: `{ id, projectId, kind, status, title, lastAnswer }` mit Claudes letzter Antwort in voller Länge, oder `null`, wenn der Tab zu ist. So kann ein Plugin ein Ergebnis dorthin zurückmelden, wo die Aufgabe herkam. Ein Fehler mit `status` (z. B. 409) kommt mit dieser Antwort beim Plugin an. Änderungen an `server.mjs` gelten sofort.
 
 Plugins laufen mit denselben Rechten wie Otterdeck selbst. Installiere nur, was du auch als Programm installieren würdest.
+
+## Tafel
+
+Der Eintrag „Tafel“ in der Seitenleiste (oder „Tafel: alle Sitzungen“ in Strg K) zeigt alle Claude- und Antigravity-Sitzungen aller Projekte als Karten in vier Spalten: Wartet auf dich, Arbeitet, Fertig und Bereit. Jede Karte nennt Projekt, Titel, Anbieter und Modell, dazu die offene Frage, den aktuellen Schritt oder den letzten Auftrag. Ein Klick öffnet die Sitzung. Auf schmalen Bildschirmen stehen die Spalten untereinander.
+
+## Mehrere Rechner
+
+Laufen auf mehreren deiner Rechner Otterdecks (PCs, Laptops, Server), finden sie sich im Tailnet von selbst (`server/machines.ts`):
+
+- Gesucht wird alle 5 Minuten unter den Geräten deines eigenen Tailscale-Kontos (Handys ausgenommen), ob dort unter `https://<gerät>` oder `https://<gerät>:4747` ein Otterdeck antwortet (`GET /api/server/info`). Alle 15 Sekunden fragt Otterdeck die gefundenen nach ihrem Stand (`/api/state`); Geräte, die Tailscale als offline meldet, werden nicht gefragt. Damit ein Rechner gefunden wird, muss dort „Zugang über Tailscale“ an sein.
+- Oben in der Seitenleiste steht der Rechner, an dem du sitzt; ein Klick öffnet die Liste aller Rechner mit ihrem Stand. Darunter steht, was auf den anderen auf dich wartet. Die Tafel zeigt die Sitzungen jedes Rechners in einem eigenen Abschnitt.
+- **Abgeben:** Ein Claude-Tab lässt sich an jeden anderen Rechner abgeben. Code (auch nicht Committetes) und der Chat gehen hinüber, Claude macht dort im Aufgabenordner (`OTTER_TASK_DIR`) weiter, der Tab hier stoppt. „Zurückholen“ bringt die Änderungen und den Chat zurück. Ein Server braucht dafür einmal einen Claude-Schlüssel (`claude setup-token`, gilt ein Jahr); die Rechner-Karte im Seitenbereich richtet ihn ein.
+- Gefundene Rechner stehen in `state.json` (`machines`). Einen, der nicht auftaucht, trägst du in der Rechner-Karte mit seiner Adresse ein.
 
 ## Apps im Tailnet
 
@@ -123,8 +137,15 @@ npm run typecheck
 - **Terminals:** `node-pty` (ConPTY) startet `claude` bzw. PowerShell. Ein unsichtbares Spiegel-Terminal (`@xterm/headless`) hält den Bildschirmstand, damit ein neu geöffnetes Fenster sofort alles zeigt.
 - **Status:** Jeder Claude-Tab startet mit `--settings <Hooks>`. Die Hooks (`hook/otter-hook.mjs`) melden `UserPromptSubmit`, `PreToolUse`, `PermissionRequest`, `Stop` usw. an den Server. Deine eigenen Claude-Einstellungen bleiben unberührt.
 - **Konten:** Jedes Projekt kann ein eigenes Claude-Konto nutzen (`CLAUDE_CONFIG_DIR`, erkannt werden `~/.claude` und `~/.claude-*`). Rechtsklick auf das Projekt.
+- **Limits:** Die Limits-Karte zeigt unter jedem Limit eine dünne Verlaufslinie der letzten 7 Tage (Sitzungslimits: 24 Stunden). Die Werte sammelt der Server bei jeder Änderung in `usage-history.json` und hebt sie 14 Tage auf.
 - **Sicherheit:** Der Server hört nur auf `127.0.0.1` und nimmt nur Anfragen von seiner eigenen Seite an. Hook-Meldungen tragen ein Token, das bei jedem Start neu erzeugt wird.
 - **Daten:** `%APPDATA%\Otterdeck\state.json` (Projekte, Tabs), `server.log`.
+
+## Geplante Läufe
+
+Unter „Geplant“ in der Seitenleiste legst du Aufgaben an, die Claude zu festen Zeiten erledigt. Ein Lauf gehört zu einem Projekt und hat einen Namen, einen Auftrag (die erste Nachricht an Claude) und einen Rhythmus: täglich, werktags oder wöchentlich zu einer Uhrzeit, stündlich oder als eigener Cron-Ausdruck mit 5 Feldern (Minute Stunde Tag Monat Wochentag). Konto und Modell sind optional, sonst gilt der Standard des Projekts.
+
+Jeder Lauf öffnet einen neuen Claude-Tab im Projekt, der den Namen des Laufs trägt. Otterdeck prüft alle 30 Sekunden und startet jeden Lauf höchstens einmal pro passender Minute. Arbeitet der Tab des letzten Laufs noch (oder wartet auf eine Antwort), wird der neue Lauf übersprungen. War Otterdeck zur geplanten Zeit aus, wird ein Lauf aus den letzten 12 Stunden beim Start einmal nachgeholt, ältere entfallen. Läufe, letzter Status und Tab stehen in `state.json` (`schedules`). „Jetzt ausführen“ startet einen Lauf sofort.
 
 ## Änderungen und Dateien
 

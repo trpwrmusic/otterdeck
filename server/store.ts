@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { TabKind } from '../shared/types.ts';
+import type { Rhythm, ScheduleStatus, TabKind } from '../shared/types.ts';
 import { DATA_DIR } from './config.ts';
 
 export interface ProjectRecord {
@@ -9,7 +9,7 @@ export interface ProjectRecord {
   path: string;
   name?: string;
   pinned?: boolean;
-  /** Name of the group this project belongs to (Heidehof → App, Website). */
+  /** Name of the group this project belongs to (Bäckerei → App, Website). */
   group?: string;
   account?: string;
   /** Own icon file in ICON_DIR (otherwise one found in the folder). */
@@ -34,6 +34,22 @@ export interface HandoffRecord {
   serverTabId: string;
   createdAt: number;
   returnedAt?: number;
+  /** The machine it went to (older records: the one server in data.server). */
+  machineId?: string;
+  machineName?: string;
+  url?: string;
+}
+
+/** Another Otterdeck in the tailnet, found by machines.ts. */
+export interface MachineRecord {
+  /** Tailnet host name. */
+  id: string;
+  name: string;
+  url: string;
+  kind: 'pc' | 'server';
+  takesTasks: boolean;
+  tokenAt: number | null;
+  seenAt: number;
 }
 
 export interface TabRecord {
@@ -53,6 +69,8 @@ export interface TabRecord {
   effort?: string;
   /** This tab runs `claude setup-token` (connecting a server), not a shell. */
   setupToken?: boolean;
+  /** Fixed tab title (scheduled runs show the schedule's name). */
+  title?: string;
   createdAt: number;
 }
 
@@ -64,16 +82,37 @@ interface Data {
   activityV2?: boolean;
   /** Icon file (in ICON_DIR) per group name. */
   groupIcons?: Record<string, string>;
-  /** Laptop: the server tasks are handed to (one server for now). */
+  /** Older versions: the one server a laptop handed tasks to (now in machines). */
   server?: { url: string; tokenAt?: number };
-  /** Laptop: tasks handed to the server. */
+  /** Tasks handed to another machine. */
   handoffs?: HandoffRecord[];
-  /** Server: the laptop's Otterdeck in the tailnet (for "Zum Laptop"). */
+  /** Other Otterdecks in the tailnet (machines.ts). */
+  machines?: MachineRecord[];
+  /** Older versions: the laptop a server knew (now in machines). */
   laptopUrl?: string;
   /** Session ids of archived chats: Otterdeck doesn't list them (chatArchive.ts). */
   archived?: string[];
   /** Records Otterdeck wrote for the Claude desktop app, per session id (desktopSync.ts). */
   desktopRecords?: Record<string, { file: string; mtime: number }>;
+  /** Scheduled runs (schedules.ts). */
+  schedules?: ScheduleRecord[];
+}
+
+export interface ScheduleRecord {
+  id: string;
+  projectId: string;
+  name: string;
+  prompt: string;
+  rhythm: Rhythm;
+  account?: string;
+  model?: string;
+  enabled: boolean;
+  createdAt: number;
+  lastRunAt?: number;
+  /** Start of the minute the last scheduled run belonged to (each minute runs once). */
+  lastSlot?: number;
+  lastTabId?: string;
+  lastStatus?: ScheduleStatus;
 }
 
 const FILE = path.join(DATA_DIR, 'state.json');
@@ -81,7 +120,7 @@ const FILE = path.join(DATA_DIR, 'state.json');
 function load(): Data {
   try {
     const d = JSON.parse(fs.readFileSync(FILE, 'utf8'));
-    return { version: 1, projects: d.projects ?? [], tabs: d.tabs ?? [], activityV2: d.activityV2, groupIcons: d.groupIcons ?? {}, server: d.server, handoffs: d.handoffs ?? [], laptopUrl: d.laptopUrl, archived: d.archived ?? [], desktopRecords: d.desktopRecords ?? {} };
+    return { version: 1, projects: d.projects ?? [], tabs: d.tabs ?? [], activityV2: d.activityV2, groupIcons: d.groupIcons ?? {}, server: d.server, handoffs: d.handoffs ?? [], machines: d.machines ?? [], laptopUrl: d.laptopUrl, archived: d.archived ?? [], desktopRecords: d.desktopRecords ?? {}, schedules: d.schedules ?? [] };
   } catch {
     return { version: 1, projects: [], tabs: [] };
   }

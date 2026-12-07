@@ -2,12 +2,14 @@
  * Plugins: small web apps that live next to the projects in the sidebar.
  *
  * A plugin is a folder in <data>/plugins/<id>/ (a junction to a folder elsewhere works too) with
- *   plugin.json   { "name": "Studium", "icon": "graduation-cap", "description": "…", "version": "1.0.0" }
+ *   plugin.json   { "name": "Notizen", "icon": "notebook-pen", "description": "…", "version": "1.0.0" }
  *                 optional "panel": { "title": "Aufgaben", "page": "panel.html" } adds a tab to each
  *                 project's side panel (the page gets ?project=<id>&focus=<…>), and "search": true lets
  *                 server.mjs add results to the search (GET search?q=…, a list of PluginSearchItem)
  *   index.html    the page; it loads /plugin-sdk.js and gets window.otter
- *   server.mjs    optional: export default { async handle(req, ctx) { … } } for /api/plugins/<id>/x/<path>
+ *   server.mjs    optional: export default { async handle(req, ctx) { … } } for /api/plugins/<id>/x/<path>;
+ *                 ctx.projects() lists the projects, ctx.tab(id) tells how a tab is doing (status, title and
+ *                 Claude's last reply), e.g. to report a result back to where the task came from
  *
  * Plugins run with the rights of Otterdeck itself (same origin, server code in this process):
  * install only what you trust, like any other program.
@@ -18,6 +20,7 @@ import { pathToFileURL } from 'node:url';
 import type { PluginView } from '../shared/types.ts';
 import { DATA_DIR } from './config.ts';
 import { data } from './store.ts';
+import { tabs } from './tabs.ts';
 
 export const PLUGIN_DIR = path.join(DATA_DIR, 'plugins');
 const PLUGIN_DATA = path.join(DATA_DIR, 'plugin-data');
@@ -147,6 +150,8 @@ export interface PluginContext {
   store: { get: (key: string) => unknown; set: (key: string, value: unknown) => void };
   /** Otterdeck's projects (without "Freie Chats"). */
   projects: () => { id: string; name: string; group: string | null; folder: string; path: string }[];
+  /** A tab: its status, title and Claude's last reply in full (null while there is none). Null when the tab is closed. */
+  tab: (id: string) => { id: string; projectId: string; kind: string; status: string; title: string; lastAnswer: string | null } | null;
 }
 
 const modules = new Map<string, { mtime: number; mod: any }>();
@@ -175,6 +180,12 @@ export async function callPluginServer(id: string, req: PluginRequest): Promise<
       data.projects
         .filter((x) => !x.free)
         .map((x) => ({ id: x.id, name: x.name || path.basename(x.path), group: x.group ?? null, folder: path.basename(x.path), path: x.path })),
+    tab: (tabId) => {
+      const t = tabs.get(String(tabId));
+      if (!t) return null;
+      const v = t.view();
+      return { id: v.id, projectId: v.projectId, kind: v.kind, status: v.status, title: v.title, lastAnswer: t.lastReply() };
+    },
   };
   try {
     const out = await entry.mod.handle(req, ctx);

@@ -16,7 +16,7 @@ type PluginMsg =
 
 interface FrameProps {
   plugin: PluginView;
-  /** Address of the page inside Otterdeck, e.g. /plugins/nola/panel.html?project=… */
+  /** Address of the page inside Otterdeck, e.g. /plugins/aufgaben/panel.html?project=… */
   src: string;
   className?: string;
   onOpenTab: (projectId: string, tabId: string | null) => void;
